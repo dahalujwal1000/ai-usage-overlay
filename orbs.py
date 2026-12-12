@@ -1,6 +1,7 @@
 """Accessible compact provider buttons with poster-style circular meters."""
 
 import math
+from usage import quota_window
 
 import cairo
 import gi
@@ -16,14 +17,9 @@ COLORS = {'Claude Code': (1.0, 207 / 255, 181 / 255),
 
 
 def window_value(item, weekly=False):
-    for window in item.get('windows', []):
-        if not isinstance(window, dict):
-            continue
-        label = str(window.get('label', '')).lower()
-        match = any(word in label for word in (('week', '7d', '7 day') if weekly else ('5h', '5 hour', 'primary')))
-        value = window.get('used_percent')
-        if match and isinstance(value, (float, int)) and not isinstance(value, bool) and math.isfinite(value):
-            return max(0, min(100, value))
+    value = quota_window(item, weekly).get("used_percent")
+    if isinstance(value, (float, int)) and not isinstance(value, bool) and math.isfinite(value):
+        return max(0, min(100, value))
     return None
 
 

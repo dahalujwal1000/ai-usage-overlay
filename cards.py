@@ -1,5 +1,6 @@
 """Provider cards for the GTK usage panel."""
 import math
+from usage import quota_window
 import re
 from datetime import datetime
 
@@ -214,10 +215,8 @@ def build_card(item):
     divider.get_style_context().add_class("service-divider")
     card.pack_start(divider, False, False, 0)
     if name in ("Claude Code", "Codex"):
-        primary = next((w for w in windows if isinstance(w, dict) and ("5" in str(w.get("label", "")) or "hour" in str(w.get("label", "")).lower())), {})
-        weekly = next((w for w in windows if isinstance(w, dict) and ("week" in str(w.get("label", "")).lower() or "7" in str(w.get("label", "")))), {})
-        card.pack_start(metric(name, "5H WINDOW", primary), False, False, 0)
-        card.pack_start(metric(name, "WEEKLY", weekly), False, False, 0)
+        for weekly, title in ((False, "5H WINDOW"), (True, "WEEKLY")):
+            card.pack_start(metric(name, title, quota_window(item, weekly)), False, False, 0)
     else:
         for window in windows:
             if isinstance(window, dict):

@@ -14,6 +14,14 @@ ROOT = Path(__file__).resolve().parent
 READER = ROOT / ("runtime/bin/overlay-reader.exe" if os.name == "nt" else "overlay-reader")
 
 
+def quota_window(item, weekly=False):
+    labels = {"weekly", "7d", "7 days", "secondary"} if weekly else {"5h", "5 hours", "5h window", "primary"}
+    for window in item.get("windows") or []:
+        if isinstance(window, dict) and str(window.get("label", "")).lower() in labels:
+            return window
+    return {}
+
+
 class SessionLog:
     """Keep counters only, resuming after the last complete JSONL record."""
     def __init__(self):
@@ -82,7 +90,7 @@ class SessionLog:
         if isinstance(total, int):
             self.total = total
         limits = payload.get("rate_limits") or {}
-        if limits.get("limit_id") == "codex" and limits.get("primary"):
+        if limits.get("limit_id") == "codex" and (limits.get("primary") or limits.get("secondary")):
             stamp = datetime.fromisoformat(record.get("timestamp", "").replace("Z", "+00:00"))
             self.limits = (stamp.timestamp(), limits)
 

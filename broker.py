@@ -46,16 +46,18 @@ def handle(stream):
     try:
         stream.settimeout(5)
         request = receive(stream)
+        if not isinstance(request, dict):
+            return
         if WINDOWS and not hmac.compare_digest(str(request.pop("token", "")), secret):
             return
         action = request.get("action")
         if action == "list":
             with lock:
-                result = [item["details"] for item in pending.values()]
+                result = [item["details"] for item in pending.values() if item["decision"] is None]
             send(stream, result)
         elif action == "reply":
             with lock:
-                item = pending.get(request.get("id"))
+                item = pending.get(str(request.get("id")))
                 if item and item["decision"] is None and request.get("decision") in ("allow", "deny"):
                     item["decision"] = request["decision"]
                     item["event"].set()
@@ -65,6 +67,8 @@ def handle(stream):
             send(stream, result)
         elif action == "request":
             data = request.get("data", {})
+            if not isinstance(data, dict):
+                return
             request_id = uuid.uuid4().hex
             details = {"id": request_id, "provider": data.get("provider", "Claude Code"), "session_id": data.get("session_id"),
                        "cwd": data.get("cwd"), "tool_name": data.get("tool_name"),

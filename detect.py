@@ -101,7 +101,7 @@ def refresh_codex():
                     send(requests[1])
                 if message.get("id") == 2:
                     limits = (message.get("result") or {}).get("rateLimits")
-                    if isinstance(limits, dict) and limits.get("primary"):
+                    if isinstance(limits, dict) and (limits.get("primary") or limits.get("secondary")):
                         codex_limits = (time.time(), limits)
                     break
         except (OSError, ValueError, AttributeError):
@@ -127,7 +127,7 @@ def valid_windows(windows, now):
             continue
         used = window.get("used_percent")
         reset = window.get("reset")
-        if not isinstance(used, (float, int)) or not math.isfinite(used):
+        if isinstance(used, bool) or not isinstance(used, (float, int)) or not math.isfinite(used):
             continue
         if reset and (not isinstance(reset, (int, float)) or not math.isfinite(reset) or reset <= now):
             continue
@@ -157,11 +157,31 @@ def codex_windows(limits):
                    reset=window.get("resetsAt", window.get("resets_at")))
 
 
+def merge_codex_quota(item, sources, now):
+    # The API and session event can report different subsets of the windows.
+    readings = {}
+    for stamp, limits in sorted(sources, key=lambda entry: entry[0]):
+        if now - stamp >= 600:
+            continue
+        for window in codex_windows(limits):
+            label = window["label"]
+            valid = valid_windows([window], now)
+            if valid:
+                readings[label] = (stamp, valid[0])
+            elif isinstance(window["reset"], (int, float)) and 0 < window["reset"] <= now:
+                readings.pop(label, None)
+    if readings:
+        item["windows"] = [value[1] for value in readings.values()]
+        item["quota_updated"] = min(value[0] for value in readings.values())
+    elif sources:
+        apply_quota(item, max(stamp for stamp, _ in sources), [], now)
+
+
 class Monitor:
     def __init__(self):
         self.events = {}
         self.active = None
-        self.alerted = set()
+        self.alerted = {}
         self.notice = None
         self.sequence = 0
 
@@ -182,6 +202,7 @@ class Monitor:
             codex_active.set()
         else:
             codex_active.clear()
+        alerts = []
         current = set()
         providers = []
         for name, executables in PROVIDERS.items():
@@ -196,9 +217,7 @@ class Monitor:
                     pass
             if name == "Codex":
                 sources = [source for source in (codex_limits, local_limits) if source and source[0] <= now]
-                if sources:
-                    stamp, limits = max(sources, key=lambda source: source[0])
-                    apply_quota(item, stamp, codex_windows(limits), now)
+                merge_codex_quota(item, sources, now)
             providers.append(item)
             if running:
                 current.add(name)
@@ -210,11 +229,18 @@ class Monitor:
             for window in item.get("windows", []):
                 remaining = 100 - window["used_percent"]
                 threshold = 5 if remaining <= 5 else 20 if remaining <= 20 else None
-                key = (name, window["label"], window.get("reset"), threshold)
-                if running and threshold is not None and key not in self.alerted:
-                    self.alerted.add(key)
-                    self.notify(f"{name} · {remaining:g}% remaining ({window['label']})")
-        if self.active is not None and current - self.active:
+                key = (name, window["label"])
+                reset = window.get("reset")
+                previous_reset, warned = self.alerted.get(key, (None, None))
+                if reset != previous_reset or (reset is None and remaining > 20):
+                    warned = None
+                if running and threshold is not None and (warned is None or threshold < warned):
+                    warned = threshold
+                    alerts.append(f"{name} · {remaining:g}% remaining ({window['label']})")
+                self.alerted[key] = (reset, warned)
+        if alerts:
+            self.notify("\n".join(alerts))
+        elif self.active is not None and current - self.active:
             self.notify(", ".join(sorted(current - self.active)) + " opened")
         self.active = current
         state = dict(providers=providers, notice=self.notice, notice_id=str(self.sequence))
