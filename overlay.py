@@ -192,7 +192,9 @@ class Overlay(Gtk.Application):
             data = {}
         if self.sync_time and time.time() - self.sync_time > 35:
             data = {"providers": [], "notice": "Live updates paused. Reconnecting…"}
-        notice = data.get("notice_id") or data.get("notice")
+        notice = data.get("notice")
+        if notice:
+            notice = (data.get("notice_id"), notice)
         try:
             pending = broker.call({"action": "list"}, timeout=0.2)
             if not isinstance(pending, list):

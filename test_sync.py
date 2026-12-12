@@ -60,3 +60,23 @@ class SyncTests(unittest.TestCase):
             self.assertEqual(monitor.sequence, 2)
             clock.return_value = 1802
             self.assertIn("stale", read()["quota_status"])
+
+    def test_first_message_wakes_once_after_idle(self):
+        monitor = detect.Monitor()
+        snapshot = {"Codex": {}}
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(detect, "STATE", Path(folder) / "state.json"),
+            patch.object(detect, "detect_processes", return_value={"codex"}),
+            patch.object(usage, "collect", return_value=snapshot),
+        ):
+            monitor.publish()
+            self.assertEqual(monitor.sequence, 0)
+            snapshot["Codex"]["event_id"] = "first"
+            monitor.publish()
+            self.assertEqual(monitor.sequence, 1)
+            snapshot["Codex"].clear()
+            monitor.publish()
+            snapshot["Codex"]["event_id"] = "first"
+            monitor.publish()
+            self.assertEqual(monitor.sequence, 1)

@@ -185,9 +185,10 @@ class Monitor:
             if running:
                 current.add(name)
             event = item.get("event_id")
-            if running and event and self.events.get(name) and event != self.events[name]:
+            if running and event and name in self.events and event != self.events[name]:
                 self.notify(f"{name} session updated")
-            self.events[name] = event
+            if event or name not in self.events:
+                self.events[name] = event
             for window in item.get("windows", []):
                 remaining = 100 - window["used_percent"]
                 threshold = 5 if remaining <= 5 else 20 if remaining <= 20 else None
