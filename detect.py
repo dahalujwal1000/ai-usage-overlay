@@ -175,11 +175,13 @@ class Monitor:
         now = time.time()
         if self.notice and time.monotonic() >= self.notice_until:
             self.notice = None
-        if names & PROVIDERS["Codex"]:
+        snapshots = usage.collect()
+        latest = snapshots.get("Codex", {}).get("limits")
+        fresh = latest and 0 <= now - latest[0] < 60
+        if names & PROVIDERS["Codex"] and not fresh:
             codex_active.set()
         else:
             codex_active.clear()
-        snapshots = usage.collect()
         current = set()
         providers = []
         for name, executables in PROVIDERS.items():
@@ -232,9 +234,13 @@ class Monitor:
         self.last_write = time.monotonic()
 
 
-if __name__ == "__main__":
-    threading.Thread(target=refresh_codex, daemon=True).start()
+def monitor_sessions():
     monitor = Monitor()
     while True:
         monitor.publish()
         time.sleep(1)
+
+
+if __name__ == "__main__":
+    threading.Thread(target=refresh_codex, daemon=True).start()
+    monitor_sessions()

@@ -7,3 +7,6 @@ __pycache__/
 /.venv/
 /ai-usage-overlay.lock
 /ai-usage-overlay.show
+/native/target/
+/overlay-reader
+/overlay-reader.exe

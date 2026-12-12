@@ -13,6 +13,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: Build session reader
+        run: cargo build --release --locked --manifest-path native/Cargo.toml
       - uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
@@ -29,6 +31,7 @@ jobs:
           mkdir -p dist/AI-Usage-Overlay
           cp -r *.py *.js fonts LICENSE README.md windows/*.cmd dist/AI-Usage-Overlay/
           cp -r /ucrt64 dist/AI-Usage-Overlay/runtime
+          cp native/target/release/overlay-reader.exe dist/AI-Usage-Overlay/runtime/bin/
           pacman -Q | grep "^mingw-w64-ucrt" > dist/AI-Usage-Overlay/runtime-packages.txt
       - name: Test relocated Windows runtime
         shell: pwsh

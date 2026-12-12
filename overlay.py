@@ -4,7 +4,6 @@
 import json
 import os
 import sys
-import subprocess
 from pathlib import Path
 import time
 import broker
@@ -19,14 +18,6 @@ def configure_display():
     os.environ["GI_TYPELIB_PATH"] = str(runtime / "lib/girepository-1.0")
     os.environ["GSETTINGS_SCHEMA_DIR"] = str(runtime / "share/glib-2.0/schemas")
     os.environ["XDG_DATA_DIRS"] = str(runtime / "share")
-    query = runtime / "bin/gdk-pixbuf-query-loaders.exe"
-    if query.is_file():
-        broker.DIRECTORY.mkdir(parents=True, exist_ok=True)
-        cache = broker.DIRECTORY / "loaders.cache"
-        modules = runtime / "lib/gdk-pixbuf-2.0/2.10.0/loaders"
-        os.environ["GDK_PIXBUF_MODULEDIR"] = str(modules)
-        cache.write_bytes(subprocess.check_output([str(query)], creationflags=subprocess.CREATE_NO_WINDOW))
-        os.environ["GDK_PIXBUF_MODULE_FILE"] = str(cache)
 
 
 configure_display()
@@ -37,7 +28,7 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
+from gi.repository import Gdk, Gio, GLib, Gtk
 
 if sys.platform == "win32":
     STATE_FILE = broker.DIRECTORY / "state.json"
@@ -353,11 +344,24 @@ class Overlay(Gtk.Application):
         self.clock = self.label("", "sync")
         title.pack_start(self.clock, False, False, 0)
         header.pack_start(self.drag_handle(title), True, True, 0)
-        for name, path, color in (("Minimise", "M4 10h12", "#343748"), ("Close", "M5 5l10 10M15 5L5 15", "#fffdfa")):
+        for name in ("Minimise", "Close"):
             button = Gtk.Button()
-            svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><path d="{path}" stroke="{color}" fill="none" stroke-width="2.5" stroke-linecap="round"/></svg>'
-            pixbuf = GdkPixbuf.Pixbuf.new_from_stream(Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(svg.encode())), None)
-            button.set_image(Gtk.Image.new_from_pixbuf(pixbuf))
+            icon = cairo.ImageSurface(cairo.FORMAT_ARGB32, 20, 20)
+            pen = cairo.Context(icon)
+            pen.set_line_cap(cairo.LINE_CAP_ROUND)
+            pen.set_line_width(2.5)
+            if name == "Close":
+                pen.set_source_rgb(1, 0.99, 0.98)
+                pen.move_to(5, 5)
+                pen.line_to(15, 15)
+                pen.move_to(15, 5)
+                pen.line_to(5, 15)
+            else:
+                pen.set_source_rgb(0.20, 0.22, 0.28)
+                pen.move_to(4, 10)
+                pen.line_to(16, 10)
+            pen.stroke()
+            button.set_image(Gtk.Image.new_from_surface(icon))
             button.set_valign(Gtk.Align.START)
             button.get_style_context().add_class("control")
             button.set_tooltip_text(name)

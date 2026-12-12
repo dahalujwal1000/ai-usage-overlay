@@ -1,13 +1,17 @@
 """Read locally recorded session usage without sending private data anywhere."""
 
+from contextlib import closing
 import json
 import os
 import sqlite3
+import subprocess
 from datetime import datetime
 from pathlib import Path
 import broker
 
 HOME = Path.home()
+ROOT = Path(__file__).resolve().parent
+READER = ROOT / ("runtime/bin/overlay-reader.exe" if os.name == "nt" else "overlay-reader")
 
 
 class SessionLog:
@@ -30,7 +34,15 @@ class SessionLog:
                 self.__init__()
                 self.identity = identity
             self.modified = stat.st_mtime_ns
+            if self.offset == stat.st_size:
+                return
             stream.seek(self.offset)
+            if READER.is_file():
+                try:
+                    self.read_native(stream, accept)
+                    return
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    stream.seek(self.offset)
             for line in stream:
                 if not line.endswith(b"\n"):
                     break
@@ -39,6 +51,26 @@ class SessionLog:
                     accept(json.loads(line))
                 except (ValueError, TypeError, AttributeError, OverflowError):
                     continue
+
+    def read_native(self, stream, accept):
+        # The helper inherits the open file at the last committed byte. Only
+        # counters and event identifiers cross back into the resident process.
+        flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+        with subprocess.Popen([str(READER)], stdin=stream, stdout=subprocess.PIPE,
+                              creationflags=flags) as reader:
+            consumed = None
+            for line in reader.stdout:
+                record = json.loads(line)
+                if "consumed" in record:
+                    consumed = record["consumed"]
+                else:
+                    try:
+                        accept(record)
+                    except (ValueError, TypeError, AttributeError, OverflowError):
+                        continue
+            if reader.wait() or consumed is None:
+                raise ValueError("Incomplete session read")
+            self.offset += consumed
 
     def codex(self, record):
         payload = record.get("payload", {})
@@ -104,7 +136,7 @@ def opencode_usage():
     path = next((candidate for candidate in candidates if candidate.exists()), None)
     if path is None:
         return None
-    with sqlite3.connect(f'{path.as_uri()}?mode=ro', uri=True, timeout=1) as connection:
+    with closing(sqlite3.connect(f'{path.as_uri()}?mode=ro', uri=True, timeout=1)) as connection:
         row = connection.execute(
             'SELECT tokens_input, tokens_output, tokens_reasoning, tokens_cache_read, '
             'tokens_cache_write, cost FROM session ORDER BY time_updated DESC LIMIT 1'

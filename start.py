@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Run one local dashboard and clean up its workers when it closes."""
 import errno
+import broker
 import os
 from pathlib import Path
-import signal
-import subprocess
+import threading
+import traceback
 import sys
 import time
 
 if os.name == "nt":
     import msvcrt
-    import broker
 else:
     import fcntl
 
@@ -34,35 +34,21 @@ def main():
                 raise
             (runtime / "ai-usage-overlay.show").touch()
             return 0
-        children = []
-        def stop(signum, frame):
-            raise SystemExit(128 + signum)
-        signal.signal(signal.SIGTERM, stop)
+        import detect
+        import overlay
+
+        for worker in (broker.serve, detect.monitor_sessions, detect.refresh_codex):
+            threading.Thread(target=supervise, args=(worker,), daemon=True).start()
+        return overlay.Overlay().run(None)
+
+
+def supervise(worker):
+    while True:
         try:
-            commands = [
-                [sys.executable, DIRECTORY / "broker.py", "serve"],
-                [sys.executable, DIRECTORY / "detect.py"],
-                [sys.executable, DIRECTORY / "overlay.py"],
-            ]
-            for command in commands:
-                children.append(subprocess.Popen(command))
-            last_start = [time.monotonic(), time.monotonic()]
-            while children[-1].poll() is None:
-                for index, worker in enumerate(children[:-1]):
-                    if worker.poll() is not None and time.monotonic() - last_start[index] >= 5:
-                        children[index] = subprocess.Popen(commands[index])
-                        last_start[index] = time.monotonic()
-                time.sleep(0.5)
-            return children[-1].returncode
-        finally:
-            for child in children:
-                child.terminate()
-            for child in children:
-                try:
-                    child.wait(timeout=3)
-                except subprocess.TimeoutExpired:
-                    child.kill()
-                    child.wait()
+            worker()
+        except Exception:
+            traceback.print_exc()
+        time.sleep(5)
 
 
 if __name__ == "__main__":

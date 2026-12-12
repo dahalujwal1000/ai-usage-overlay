@@ -76,9 +76,15 @@ Approval buttons apply to the displayed request. If the overlay is unavailable, 
 
 ## How fresh are the readings?
 
-The monitor checks local session records about once a second. Claude Code and Codex totals refer to the most recently written session for each tool. Each tool may buffer events before writing them. The Codex reader uses the newest available session quota event or account response, checking the app server once a minute while Codex runs. Claude Code quota depends on its status line. Readings expire at their reset time or after ten minutes without an update.
+The monitor checks local session records about once a second. Claude Code and Codex totals refer to the most recently written session for each tool. Each tool may buffer events before writing them. The Codex reader uses the newest available session quota event or account response, checking the app server when a running session has no recent quota update. Claude Code quota depends on its status line. Readings expire at their reset time or after ten minutes without an update.
 
 Approval requests are checked every half second. If the detector stops publishing, the panel reports a pause. The launcher restarts failed workers while the panel is running.
+
+## Low-memory mode
+
+The launcher runs the UI, monitor and approval broker in one process. The optional Rust helper reads appended session records and exits after each batch. The packaged builds include it. Source checkouts use Python until you build the helper.
+
+On Linux run `cargo build --release --locked --manifest-path native/Cargo.toml` and copy `native/target/release/overlay-reader` next to `start.py`. On Windows the build workflow places `overlay-reader.exe` in `runtime/bin`. Memory use varies with the desktop and active tools. An external Codex account query can briefly increase total usage.
 
 ## License
 
