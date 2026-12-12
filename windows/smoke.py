@@ -28,7 +28,8 @@ def wait_for(predicate):
 def main():
     assert os.environ.get("GDK_BACKEND") == "win32"
     assert Path("runtime/bin/pythonw.exe").is_file()
-    assert os.environ.get("WIDGET_TEST_PROFILE") == str(broker.DIRECTORY.parent), "Use an isolated test account directory"
+    profile = Path(os.environ["WIDGET_TEST_PROFILE"]).resolve()
+    assert profile == broker.DIRECTORY.parent.resolve(), "Use an isolated test account directory"
     assert "python" in detect.detect_processes()
     server = subprocess.Popen([sys.executable, "broker.py", "serve"])
     try:
