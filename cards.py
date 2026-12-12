@@ -148,6 +148,8 @@ def metric(provider, title, window):
 
 def token_text(item, compact=False):
     usage = item.get("usage")
+    if item.get("name") == "Antigravity" and "context" in str(usage):
+        return str(usage).upper()
     match = re.search(r"[\d,]+", str(usage)) if usage is not None else None
     if not match:
         return "— TOKENS"
@@ -198,6 +200,10 @@ def build_card(item):
     tokens.connect("size-allocate", fit_tokens, item)
     card.pack_start(tokens, False, False, 0)
     info = item.get("detail") if name not in ("Claude Code", "Codex") else None
+    if item.get("quota_status"):
+        info = item["quota_status"]
+    elif item.get("quota_updated"):
+        info = "QUOTA UPDATED " + datetime.fromtimestamp(item["quota_updated"]).strftime("%H:%M")
     if active and not windows and not info:
         info = "Waiting for a quota update"
     if info:

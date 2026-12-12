@@ -2,6 +2,7 @@
 """Publish the locally visible coding assistant processes for the overlay."""
 
 import json
+import math
 import os
 import shutil
 import selectors
@@ -10,11 +11,14 @@ import threading
 from pathlib import Path
 import time
 
-DIRECTORY = Path(__file__).resolve().parent
 import usage
+
+DIRECTORY = Path(__file__).resolve().parent
 
 STATE = DIRECTORY / "state.json"
 codex_limits = None
+codex_active = threading.Event()
+probe_pid = None
 PROVIDERS = {
     "Claude Code": {"claude", "claude-code"},
     "Codex": {"codex", "codex-tui"},
@@ -26,7 +30,7 @@ PROVIDERS = {
 def detect_processes():
     names = set()
     for process in Path("/proc").iterdir():
-        if not process.name.isdigit():
+        if not process.name.isdigit() or process.name == probe_pid:
             continue
         try:
             if process.stat().st_uid != os.getuid():
@@ -44,8 +48,10 @@ def detect_processes():
 
 
 def refresh_codex():
-    global codex_limits
+    global codex_limits, probe_pid
     while True:
+        codex_active.wait()
+        selector = selectors.DefaultSelector()
         process = None
         try:
             process = subprocess.Popen([shutil.which("codex") or str(Path.home() / ".local/bin/codex"), "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
@@ -56,7 +62,7 @@ def refresh_codex():
             def send(request):
                 process.stdin.write((json.dumps(request) + "\n").encode())
             send(requests[0])
-            selector = selectors.DefaultSelector()
+            probe_pid = str(process.pid)
             selector.register(process.stdout, selectors.EVENT_READ)
             buffer = b""
             deadline = time.monotonic() + 20
@@ -74,20 +80,65 @@ def refresh_codex():
                         send({"method": "initialized"})
                         send(requests[1])
                     if message.get("id") == 2:
-                        codex_limits = message.get("result", {}).get("rateLimits")
+                        limits = (message.get("result") or {}).get("rateLimits")
+                        if isinstance(limits, dict) and limits.get("primary"):
+                            codex_limits = (time.time(), limits)
                         break
                 else:
                     continue
                 break
-        except (OSError, ValueError):
-            codex_limits = None
+        except (OSError, ValueError, AttributeError):
+            pass
         finally:
+            selector.close()
             if process:
-                if "selector" in locals():
-                    selector.close()
                 process.terminate()
-                process.wait()
-        time.sleep(300)
+                try:
+                    process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+                process.stdin.close()
+                process.stdout.close()
+            probe_pid = None
+        time.sleep(60)
+
+
+def valid_windows(windows, now):
+    valid = []
+    for window in windows or []:
+        if not isinstance(window, dict):
+            continue
+        used = window.get("used_percent")
+        reset = window.get("reset")
+        if not isinstance(used, (float, int)) or not math.isfinite(used):
+            continue
+        if reset and (not isinstance(reset, (int, float)) or not math.isfinite(reset) or reset <= now):
+            continue
+        valid.append(dict(label=window.get("label") or "Quota", used_percent=max(0, min(100, used)), reset=reset or None))
+    return valid
+
+
+def apply_quota(item, stamp, windows, now):
+    if not isinstance(stamp, (float, int)) or not 0 <= now - stamp < 600:
+        item["quota_status"] = "Quota reading is stale. Waiting for an update."
+        return
+    item["windows"] = valid_windows(windows, now)
+    if item["windows"]:
+        item["quota_updated"] = stamp
+    else:
+        item["quota_status"] = "Waiting for the next quota reading."
+
+
+def codex_windows(limits):
+    for key in ("primary", "secondary"):
+        window = limits.get(key)
+        if not isinstance(window, dict):
+            continue
+        minutes = window.get("windowDurationMins", window.get("window_minutes"))
+        label = {300: "5 hours", 10080: "Weekly"}.get(minutes, f"{minutes} min" if minutes else key.title())
+        yield dict(label=label, used_percent=window.get("usedPercent", window.get("used_percent")),
+                   reset=window.get("resetsAt", window.get("resets_at")))
 
 
 class Monitor:
@@ -101,35 +152,38 @@ class Monitor:
     def notify(self, message):
         self.sequence += 1
         self.notice = message
+        self.notice_until = time.monotonic() + 15
 
     def publish(self):
         names = detect_processes()
+        now = time.time()
+        if self.notice and time.monotonic() >= self.notice_until:
+            self.notice = None
+        if names & PROVIDERS["Codex"]:
+            codex_active.set()
+        else:
+            codex_active.clear()
         snapshots = usage.collect()
         current = set()
         providers = []
         for name, executables in PROVIDERS.items():
             running = bool(names & executables)
             item = dict(snapshots.get(name, {}), name=name, running=running)
+            local_limits = item.pop("limits", None)
             if name == "Claude Code":
                 try:
                     snapshot = json.loads((DIRECTORY / "claude-quota.json").read_text())
-                    if time.time() - snapshot["updated"] < 900:
-                        item["windows"] = [w for w in snapshot["windows"] if not w.get("reset") or w["reset"] > time.time()]
+                    apply_quota(item, snapshot["updated"], snapshot["windows"], now)
                 except (OSError, ValueError, KeyError, TypeError):
                     pass
+            if name == "Codex":
+                sources = [source for source in (codex_limits, local_limits) if source and source[0] <= now]
+                if sources:
+                    stamp, limits = max(sources, key=lambda source: source[0])
+                    apply_quota(item, stamp, codex_windows(limits), now)
             providers.append(item)
             if running:
                 current.add(name)
-            if name == "Codex" and codex_limits:
-                windows = []
-                for key in ("primary", "secondary"):
-                    window = codex_limits.get(key)
-                    if window and window.get("usedPercent") is not None:
-                        minutes = window.get("windowDurationMins")
-                        label = {300: "5 hours", 10080: "Weekly"}.get(minutes, f"{minutes} min" if minutes else key.title())
-                        windows.append(dict(label=label, used_percent=window["usedPercent"], reset=window.get("resetsAt")))
-                if windows:
-                    item["windows"] = windows
             event = item.get("event_id")
             if running and event and self.events.get(name) and event != self.events[name]:
                 self.notify(f"{name} session updated")
@@ -145,9 +199,13 @@ class Monitor:
             self.notify(", ".join(sorted(current - self.active)) + " opened")
         self.active = current
         state = dict(providers=providers, notice=self.notice, notice_id=str(self.sequence))
+        if state == getattr(self, "previous", None) and time.monotonic() - self.last_write < 15:
+            return
         temporary = STATE.with_suffix(f".{os.getpid()}.tmp")
         temporary.write_text(json.dumps(state))
         temporary.replace(STATE)
+        self.previous = state
+        self.last_write = time.monotonic()
 
 
 if __name__ == "__main__":
@@ -155,4 +213,4 @@ if __name__ == "__main__":
     monitor = Monitor()
     while True:
         monitor.publish()
-        time.sleep(2)
+        time.sleep(1)

@@ -3,68 +3,94 @@
 import json
 import os
 import sqlite3
-import time
+from datetime import datetime
 from pathlib import Path
 
 HOME = Path.home()
-_cache = None
-_cache_time = 0.0
+class SessionLog:
+    """Keep counters only, resuming after the last complete JSONL record."""
+    def __init__(self):
+        self.identity = None
+        self.offset = 0
+        self.modified = None
+        self.total = None
+        self.messages = {}
+        self.event = None
+        self.limits = None
+
+    def read(self, path, accept):
+        with path.open("rb") as stream:
+            stat = os.fstat(stream.fileno())
+            identity = (stat.st_dev, stat.st_ino)
+            rewritten = stat.st_size == self.offset and stat.st_mtime_ns != self.modified
+            if self.identity != identity or stat.st_size < self.offset or rewritten:
+                self.__init__()
+                self.identity = identity
+            self.modified = stat.st_mtime_ns
+            stream.seek(self.offset)
+            for line in stream:
+                if not line.endswith(b"\n"):
+                    break
+                self.offset += len(line)
+                try:
+                    accept(json.loads(line))
+                except (ValueError, TypeError, AttributeError, OverflowError):
+                    continue
+
+    def codex(self, record):
+        payload = record.get("payload", {})
+        if payload.get("type") == "message" and payload.get("role") == "assistant":
+            self.event = record.get("timestamp") or record.get("ordinal")
+        if payload.get("type") != "token_count":
+            return
+        total = (payload.get("info") or {}).get("total_token_usage", {}).get("total_tokens")
+        if isinstance(total, int):
+            self.total = total
+        limits = payload.get("rate_limits") or {}
+        if limits.get("limit_id") == "codex" and limits.get("primary"):
+            stamp = datetime.fromisoformat(record.get("timestamp", "").replace("Z", "+00:00"))
+            self.limits = (stamp.timestamp(), limits)
+
+    def claude(self, record):
+        if record.get("type") != "assistant":
+            return
+        message = record.get("message") or {}
+        counts = message.get("usage")
+        key = message.get("id") or record.get("uuid")
+        if counts and key:
+            fields = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+            value = sum(int(counts.get(field) or 0) for field in fields)
+            self.total = (self.total or 0) + value - self.messages.get(key, 0)
+            self.messages[key] = value
+            self.event = record.get("uuid") or key
+
+
+codex_log = SessionLog()
+claude_log = SessionLog()
 
 
 def latest_file(pattern):
-    files = HOME.glob(pattern)
-    return max(files, key=lambda path: path.stat().st_mtime, default=None)
+    return max(HOME.glob(pattern), key=lambda path: path.stat().st_mtime_ns, default=None)
 
 
 def codex_usage():
-    path = latest_file('.codex/sessions/**/*.jsonl')
+    path = latest_file(".codex/sessions/**/*.jsonl")
     if path is None:
         return None
-    last = None
-    event_id = None
-    with path.open(encoding='utf-8') as stream:
-        for line in stream:
-            try:
-                record = json.loads(line)
-                payload = record.get('payload', {})
-                if payload.get('type') == 'token_count' and payload.get('info'):
-                    last = payload
-                if payload.get('type') == 'message' and payload.get('role') == 'assistant':
-                    event_id = str(record.get('timestamp') or record.get('ordinal') or '')
-            except (ValueError, AttributeError):
-                continue
-    if not last:
-        return None
-    total = last['info'].get('total_token_usage', {}).get('total_tokens')
-    if total is None:
-        return None
-    return {'usage': f'{total:,} tokens', 'windows': [], 'event_id': event_id,
-            'detail': 'Latest recorded Codex session total'}
+    codex_log.read(path, codex_log.codex)
+    result = {"event_id": codex_log.event, "limits": codex_log.limits}
+    if codex_log.total is not None:
+        result["usage"] = f"{codex_log.total:,} tokens"
+    return result
 
 
 def claude_usage():
-    path = latest_file('.claude/projects/**/*.jsonl')
+    path = latest_file(".claude/projects/**/*.jsonl")
     if path is None:
         return None
-    messages = {}
-    event_id = None
-    with path.open(encoding='utf-8') as stream:
-        for line in stream:
-            try:
-                record = json.loads(line)
-                message = record.get('message', {})
-                usage = message.get('usage')
-                if record.get('type') == 'assistant' and usage:
-                    messages[message.get('id') or record.get('uuid')] = usage
-                    event_id = record.get('uuid') or message.get('id')
-            except (ValueError, AttributeError):
-                continue
-    if not messages:
-        return None
-    fields = ('input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens')
-    total = sum(sum(usage.get(field, 0) or 0 for field in fields) for usage in messages.values())
-    return {'usage': f'{total:,} tokens', 'windows': [], 'event_id': event_id,
-            'detail': 'Latest recorded Claude session total, including cache tokens'}
+    claude_log.read(path, claude_log.claude)
+    if claude_log.total is not None:
+        return {"usage": f"{claude_log.total:,} tokens", "event_id": claude_log.event}
 
 
 def opencode_usage():
@@ -79,7 +105,7 @@ def opencode_usage():
     if not row:
         return None
     total = sum(value or 0 for value in row[:5])
-    return {'usage': f'{total:,} tokens', 'windows': [],
+    return {'usage': f'{total:,} tokens', 'windows': [], 'event_id': str(total),
             'detail': f'Latest recorded OpenCode session, including cache tokens · ${row[5] or 0:.4f}'}
 
 
@@ -93,19 +119,13 @@ def antigravity_usage():
 
 
 def collect():
-    """Return the latest locally recorded totals, cached for 15 seconds."""
-    global _cache, _cache_time
-    if _cache is not None and time.monotonic() - _cache_time < 15:
-        return _cache
     results = {}
     for name, reader in (('Codex', codex_usage), ('Claude Code', claude_usage),
                          ('OpenCode', opencode_usage), ('Antigravity', antigravity_usage)):
         try:
             result = reader()
-            if result:
+            if isinstance(result, dict) and result:
                 results[name] = result
         except (OSError, sqlite3.Error, TypeError, ValueError):
             continue
-    _cache = results
-    _cache_time = time.monotonic()
     return results

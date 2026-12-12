@@ -84,11 +84,10 @@ class Overlay(Gtk.Application):
         self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.box.get_style_context().add_class("frame")
         self.window.add(self.box)
-        self.render()
         self.refresh()
         self.window.show_all()
         self.place()
-        GLib.timeout_add_seconds(2, self.tick)
+        GLib.timeout_add(500, self.tick)
 
     def mapped(self, window, _event):
         window.set_keep_above(True)
@@ -191,6 +190,8 @@ class Overlay(Gtk.Application):
                 data = {}
         except (OSError, ValueError):
             data = {}
+        if self.sync_time and time.time() - self.sync_time > 35:
+            data = {"providers": [], "notice": "Live updates paused. Reconnecting…"}
         notice = data.get("notice_id") or data.get("notice")
         try:
             pending = broker.call({"action": "list"}, timeout=0.2)
@@ -202,16 +203,22 @@ class Overlay(Gtk.Application):
         wake = bool(notice and notice != self.last_notice) or bool(ids - self.last_pending)
         self.last_notice = notice
         self.last_pending = ids
+        was_expanded = self.expanded
         if wake:
             self.expanded = True
             self.last_interaction = time.monotonic()
             self.window.show()
         slot = int(time.time() // 30)
         if data != self.state or pending != self.approvals or wake or (self.expanded and slot != self.clock_slot):
+            update_only = (self.expanded and was_expanded and getattr(self, "summary", None) is not None
+                           and pending == self.approvals and self.summary.get_mapped())
             self.clock_slot = slot
             self.state = data
             self.approvals = pending
-            self.render()
+            if update_only:
+                self.update_summary()
+            else:
+                self.render()
 
     def reply(self, _button, request_id, decision):
         try:
@@ -273,6 +280,7 @@ class Overlay(Gtk.Application):
         for child in self.box.get_children():
             self.box.remove(child)
         self.window.resize(1, 1)
+        self.summary = None
         if not self.expanded:
             self.window.get_style_context().add_class("orb-surface")
             self.box.get_style_context().add_class("compact")
@@ -307,13 +315,8 @@ class Overlay(Gtk.Application):
         header = Gtk.Box(spacing=8)
         title = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         title.pack_start(self.label("AI usage", "title"), False, False, 0)
-        stamp = self.sync_time
-        stale = stamp and time.time() - stamp > 600
-        clock = self.label(time.strftime("%a %d %b · %H:%M", time.localtime(stamp)).upper() if stamp else "WAITING FOR SYNC", "sync")
-        if stale:
-            clock.set_text(clock.get_text() + " · STALE")
-            clock.get_style_context().add_class("stale")
-        title.pack_start(clock, False, False, 0)
+        self.clock = self.label("", "sync")
+        title.pack_start(self.clock, False, False, 0)
         header.pack_start(self.drag_handle(title), True, True, 0)
         for name, path, color in (("Minimise", "M4 10h12", "#343748"), ("Close", "M5 5l10 10M15 5L5 15", "#fffdfa")):
             button = Gtk.Button()
@@ -333,14 +336,13 @@ class Overlay(Gtk.Application):
         panel.pack_start(header, False, False, 0)
         scroll_view = Gtk.ScrolledWindow()
         scroll_view.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroll_view.set_max_content_height(600)
+        display = self.window.get_display()
+        monitor = display.get_monitor_at_window(self.window.get_window()) if self.window.get_realized() else display.get_monitor(0)
+        scroll_view.set_max_content_height(min(600, max(160, monitor.get_workarea().height - 215)))
         scroll_view.set_propagate_natural_height(True)
         content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         scroll_view.add(content_box)
         panel.pack_start(scroll_view, True, True, 0)
-        notice = self.state.get("notice")
-        if isinstance(notice, str) and notice:
-            content_box.pack_start(self.label(notice, "notice"), False, False, 0)
         if self.approval_error:
             content_box.pack_start(self.label(self.approval_error, "notice"), False, False, 0)
         for approval in self.approvals:
@@ -355,8 +357,8 @@ class Overlay(Gtk.Application):
             card.pack_start(self.label("Decision applies to this request", "muted"), False, False, 0)
             tool_input = approval.get("tool_input") or {}
             command = tool_input.get("command") if isinstance(tool_input, dict) else None
-            content = command if command is not None else json.dumps(tool_input, indent=2, ensure_ascii=False)
-            if command is not None and len(tool_input) > 1:
+            content = command if isinstance(command, str) else json.dumps(tool_input, indent=2, ensure_ascii=False)
+            if isinstance(command, str) and len(tool_input) > 1:
                 extra = {key: value for key, value in tool_input.items() if key != "command"}
                 content += "\n\n" + json.dumps(extra, indent=2, ensure_ascii=False)
             card.pack_start(self.label(approval.get("tool_name") or "Tool request", "provider-name"), False, False, 0)
@@ -380,19 +382,30 @@ class Overlay(Gtk.Application):
                 actions.pack_start(button, True, True, 0)
             card.pack_start(actions, False, False, 0)
             content_box.pack_start(card, False, False, 0)
-        providers = self.state.get("providers", [])
-        if not isinstance(providers, list) or not providers:
-            content_box.pack_start(self.label("Waiting for tool detection…", "muted"), False, False, 0)
-            return
-        active = [item for item in providers if isinstance(item, dict) and item.get("running")]
-        if not active:
-            content_box.pack_start(self.label("No supported coding tool is running. Open Claude Code, Codex, OpenCode, or Antigravity.", "muted"), False, False, 0)
+        self.summary = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        content_box.pack_start(self.summary, False, False, 0)
+        self.footer = self.label("", "live-count")
+        panel.pack_start(self.footer, False, False, 0)
+        self.update_summary()
+
+    def update_summary(self):
+        for child in self.summary.get_children():
+            child.destroy()
+        active = [item for item in self.state.get("providers", []) if item.get("running")]
+        stamp = self.sync_time
+        self.clock.set_text(time.strftime("%a %d %b · %H:%M", time.localtime(stamp)).upper()
+                            if stamp else "WAITING FOR SYNC")
+        notice = self.state.get("notice")
+        if notice:
+            self.summary.pack_start(self.label(notice, "notice"), False, False, 0)
+        if not active and not notice:
+            message = "No supported coding tool is running." if self.state else "Waiting for tool detection…"
+            self.summary.pack_start(self.label(message, "muted"), False, False, 0)
         for item in active:
-            content_box.pack_start(cards.build_card(item), False, False, 0)
-        footer = self.label("", "live-count")
+            self.summary.pack_start(cards.build_card(item), False, False, 0)
         count = len(active)
-        footer.set_markup(f'<span foreground="#1ba84a">●</span>  {count} AGENT{"S" if count != 1 else ""} LIVE')
-        panel.pack_start(footer, False, False, 0)
+        self.footer.set_markup(f'<span foreground="#1ba84a">●</span>  {count} AGENT{"S" if count != 1 else ""} LIVE')
+        self.summary.show_all()
 
 
 if __name__ == "__main__":

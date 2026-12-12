@@ -51,6 +51,12 @@ The panel lists running tools and explains when a tool has no usage data. A sess
 Approval buttons apply to the displayed request. If the overlay is unavailable, the provider retains its own prompt. The × button closes the overlay and its workers. To run it from the project directory, use python3 start.py.
 
 
+## How fresh are the readings?
+
+The monitor checks local session records about once a second. Claude Code and Codex totals refer to the most recently written session for each tool. Each tool may buffer events before writing them. The Codex reader uses the newest available session quota event or account response, checking the app server once a minute while Codex runs. Claude Code quota depends on its status line. Readings expire at their reset time or after ten minutes without an update.
+
+Approval requests are checked every half second. If the detector stops publishing, the panel reports a pause. The launcher restarts failed workers while the panel is running.
+
 ## License
 
 The application code is available under the [MIT License](LICENSE). Bundled Space Grotesk and JetBrains Mono fonts have their own SIL Open Font Licenses, included in [fonts/](fonts/).
