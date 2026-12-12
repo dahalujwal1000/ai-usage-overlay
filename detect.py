@@ -2,20 +2,23 @@
 """Publish the locally visible coding assistant processes for the overlay."""
 
 import json
+import csv
+import io
 import math
 import os
+import queue
 import shutil
-import selectors
 import subprocess
 import threading
 from pathlib import Path
 import time
 
 import usage
+import broker
 
 DIRECTORY = Path(__file__).resolve().parent
 
-STATE = DIRECTORY / "state.json"
+STATE = (broker.DIRECTORY if os.name == "nt" else DIRECTORY) / "state.json"
 codex_limits = None
 codex_active = threading.Event()
 probe_pid = None
@@ -29,6 +32,18 @@ PROVIDERS = {
 
 def detect_processes():
     names = set()
+    if os.name == "nt":
+        try:
+            result = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True,
+                                    text=True, errors="replace", timeout=5, creationflags=subprocess.CREATE_NO_WINDOW)
+            if result.returncode:
+                return names
+            for row in csv.reader(io.StringIO(result.stdout)):
+                if len(row) >= 2 and row[1] != probe_pid:
+                    names.add(Path(row[0].lower()).stem)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return names
     for process in Path("/proc").iterdir():
         if not process.name.isdigit() or process.name == probe_pid:
             continue
@@ -51,10 +66,14 @@ def refresh_codex():
     global codex_limits, probe_pid
     while True:
         codex_active.wait()
-        selector = selectors.DefaultSelector()
         process = None
         try:
-            process = subprocess.Popen([shutil.which("codex") or str(Path.home() / ".local/bin/codex"), "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+            command = shutil.which("codex") or str(Path.home() / ".local/bin/codex")
+            arguments = [command, "app-server"]
+            if os.name == "nt" and command.lower().endswith((".cmd", ".bat")):
+                arguments = [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/s", "/c", subprocess.list2cmdline(arguments)]
+            process = subprocess.Popen(arguments, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0,
+                                       creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
             requests = [
                 {"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "usage-overlay", "version": "0.1"}, "capabilities": {}}},
                 {"id": 2, "method": "account/rateLimits/read", "params": {}},
@@ -63,34 +82,31 @@ def refresh_codex():
                 process.stdin.write((json.dumps(request) + "\n").encode())
             send(requests[0])
             probe_pid = str(process.pid)
-            selector.register(process.stdout, selectors.EVENT_READ)
-            buffer = b""
+            lines = queue.Queue()
+            def read_lines(stream, output):
+                for line in iter(stream.readline, b""):
+                    output.put(line)
+            threading.Thread(target=read_lines, args=(process.stdout, lines), daemon=True).start()
             deadline = time.monotonic() + 20
             while time.monotonic() < deadline:
-                if not selector.select(timeout=1):
-                    continue
-                chunk = os.read(process.stdout.fileno(), 65536)
-                if not chunk:
-                    break
-                buffer += chunk
-                while b"\n" in buffer:
-                    line, buffer = buffer.split(b"\n", 1)
-                    message = json.loads(line)
-                    if message.get("id") == 1:
-                        send({"method": "initialized"})
-                        send(requests[1])
-                    if message.get("id") == 2:
-                        limits = (message.get("result") or {}).get("rateLimits")
-                        if isinstance(limits, dict) and limits.get("primary"):
-                            codex_limits = (time.time(), limits)
+                try:
+                    line = lines.get(timeout=min(1, max(0.01, deadline - time.monotonic())))
+                except queue.Empty:
+                    if process.poll() is not None:
                         break
-                else:
                     continue
-                break
+                message = json.loads(line)
+                if message.get("id") == 1:
+                    send({"method": "initialized"})
+                    send(requests[1])
+                if message.get("id") == 2:
+                    limits = (message.get("result") or {}).get("rateLimits")
+                    if isinstance(limits, dict) and limits.get("primary"):
+                        codex_limits = (time.time(), limits)
+                    break
         except (OSError, ValueError, AttributeError):
             pass
         finally:
-            selector.close()
             if process:
                 process.terminate()
                 try:
@@ -172,7 +188,7 @@ class Monitor:
             local_limits = item.pop("limits", None)
             if name == "Claude Code":
                 try:
-                    snapshot = json.loads((DIRECTORY / "claude-quota.json").read_text())
+                    snapshot = json.loads(((broker.DIRECTORY if os.name == "nt" else DIRECTORY) / "claude-quota.json").read_text())
                     apply_quota(item, snapshot["updated"], snapshot["windows"], now)
                 except (OSError, ValueError, KeyError, TypeError):
                     pass
@@ -203,8 +219,15 @@ class Monitor:
         if state == getattr(self, "previous", None) and time.monotonic() - self.last_write < 15:
             return
         temporary = STATE.with_suffix(f".{os.getpid()}.tmp")
+        STATE.parent.mkdir(parents=True, exist_ok=True)
         temporary.write_text(json.dumps(state))
-        temporary.replace(STATE)
+        try:
+            temporary.replace(STATE)
+        except PermissionError:
+            # Windows can deny replacement briefly while the panel reads the file.
+            if os.name != "nt":
+                raise
+            return
         self.previous = state
         self.last_write = time.monotonic()
 

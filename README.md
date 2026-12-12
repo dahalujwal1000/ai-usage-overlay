@@ -1,8 +1,31 @@
 # AI Usage Overlay
 
-A floating Linux desktop widget for **Claude Code, Codex, OpenCode and Antigravity**. See quota, reset times and session token totals while you code, and approve supported tool requests from the same panel.
+A floating Windows and Linux desktop widget for **Claude Code, Codex, OpenCode and Antigravity**. See quota, reset times and session token totals while you code, and approve supported tool requests from the same panel.
 
-## Install
+## Windows 10 and 11 (x64)
+
+Extract **AI-Usage-Overlay-Windows-x64.zip** into a permanent folder under your user account. Double-click **AI Usage Overlay.cmd** to start. The Windows ZIP includes its own Python and GTK runtime. **Add to Start.cmd** creates an optional Start menu shortcut. Keep the runtime directory and application files together.
+
+For optional integrations, open PowerShell in the extracted folder. Run only the commands for the tools you use.
+
+```powershell
+# Claude Code approvals and status line
+.\runtime\bin\python.exe claude_hook.py install
+.\runtime\bin\python.exe provider_hooks.py install claude
+
+# Codex approvals
+.\runtime\bin\python.exe provider_hooks.py install codex
+
+# OpenCode permissions
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.config\opencode\plugins"
+Copy-Item .\opencode-plugin.js "$env:USERPROFILE\.config\opencode\plugins\usage-overlay.js"
+```
+
+Restart Claude Code and OpenCode after installing their hooks. Review the Codex permission hook with `/hooks`. For Antigravity ACP, select the full path to `runtime\bin\python.exe` as the agent executable and the full path to `agy_bridge.py` as its argument. Make sure the tools you use are on the Windows PATH. Processes running exclusively inside WSL have separate files and settings.
+
+Windows stores runtime data in `%LOCALAPPDATA%\ai-usage-overlay`. Approval connections use an authenticated loopback socket. The app uses the current Windows account and requires no administrator installation.
+
+## Linux installation
 
 Download and extract a release archive into a permanent folder, or clone this repository. The app uses the Linux system Python with GTK 3, PyGObject, Pycairo, the GI Cairo bindings, Fontconfig and an X11 display or XWayland. The desktop integration has been tested on Fedora GNOME with XWayland.
 
@@ -46,7 +69,7 @@ The panel lists running tools and explains when a tool has no usage data. A sess
 | Claude Code | Latest local session tokens, including cache tokens. The installed status line supplies available quota windows. Its PermissionRequest hook sends requests to the overlay. Restart Claude Code to load changed settings. |
 | Codex | Latest local session tokens plus account quota and reset times from the app server. Review the installed PermissionRequest hook in the Codex /hooks screen to activate overlay decisions. |
 | OpenCode | Latest session tokens and recorded cost from its local database. A user plugin routes permissions for sessions started after installation. Account quota depends on the model provider. |
-| Antigravity | For an ACP editor, configure the agent executable as /usr/bin/python3 with the single argument the absolute path to agy_bridge.py in your installation. The wrapper starts agy acp and forwards its permission requests, completed turns and available context usage. Set AGY_EXECUTABLE if agy is outside the editor search path. Standalone sessions support process detection only. |
+| Antigravity | For an ACP editor on Linux, configure the agent executable as /usr/bin/python3 with the single argument the absolute path to agy_bridge.py in your installation. The wrapper starts agy acp and forwards its permission requests, completed turns and available context usage. Set AGY_EXECUTABLE if agy is outside the editor search path. Standalone sessions support process detection only. |
 
 Approval buttons apply to the displayed request. If the overlay is unavailable, the provider retains its own prompt. The × button closes the overlay and its workers. To run it from the project directory, use python3 start.py.
 
@@ -58,5 +81,7 @@ The monitor checks local session records about once a second. Claude Code and Co
 Approval requests are checked every half second. If the detector stops publishing, the panel reports a pause. The launcher restarts failed workers while the panel is running.
 
 ## License
+
+Windows runtime dependencies retain their own licenses. See `runtime/share/licenses` and the package list in the Windows archive.
 
 The application code is available under the [MIT License](LICENSE). Bundled Space Grotesk and JetBrains Mono fonts have their own SIL Open Font Licenses, included in [fonts/](fonts/).

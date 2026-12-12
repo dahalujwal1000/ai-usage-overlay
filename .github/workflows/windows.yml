@@ -1,0 +1,49 @@
+name: Windows desktop
+on:
+  push:
+    branches: [main, windows-support]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: >-
+            mingw-w64-ucrt-x86_64-python-gobject
+            mingw-w64-ucrt-x86_64-python-cairo
+            mingw-w64-ucrt-x86_64-gtk3
+            mingw-w64-ucrt-x86_64-librsvg
+            mingw-w64-ucrt-x86_64-adwaita-icon-theme
+      - name: Assemble portable application
+        shell: msys2 {0}
+        run: |
+          set -eu
+          mkdir -p dist/AI-Usage-Overlay
+          cp -r *.py *.js fonts LICENSE README.md windows/*.cmd dist/AI-Usage-Overlay/
+          cp -r /ucrt64 dist/AI-Usage-Overlay/runtime
+          pacman -Q | grep "^mingw-w64-ucrt" > dist/AI-Usage-Overlay/runtime-packages.txt
+      - name: Test relocated Windows runtime
+        shell: pwsh
+        run: |
+          Set-Location dist/AI-Usage-Overlay
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP "widget test profile"
+          $env:WIDGET_TEST_PROFILE = $env:LOCALAPPDATA
+          $env:PYTHONUTF8 = "1"
+          & .\runtime\bin\python.exe -m unittest discover -v
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & .\runtime\bin\python.exe ..\..\windows\smoke.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & 7z a -tzip ..\AI-Usage-Overlay-Windows-x64.zip .\* -xr!__pycache__ -xr!*.pyc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AI-Usage-Overlay-Windows-x64
+          path: dist/AI-Usage-Overlay-Windows-x64.zip
+          if-no-files-found: error

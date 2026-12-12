@@ -30,10 +30,10 @@ def main():
                 "tool_name": item.get("permission"),
                 "tool_input": {"patterns": item.get("patterns"), "metadata": item.get("metadata")}}
         try:
-            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stream:
+            stream, token = broker.connect(2)
+            with stream:
                 stream.settimeout(2)
-                stream.connect(str(broker.SOCKET))
-                broker.send(stream, {"action": "request", "data": data})
+                broker.send_request(stream, {"action": "request", "data": data}, token)
                 while not cancelled.is_set():
                     try:
                         result = broker.receive(stream)

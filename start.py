@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run one local dashboard and clean up its workers when it closes."""
-import fcntl
+import errno
 import os
 from pathlib import Path
 import signal
@@ -8,15 +8,30 @@ import subprocess
 import sys
 import time
 
+if os.name == "nt":
+    import msvcrt
+    import broker
+else:
+    import fcntl
+
 DIRECTORY = Path(__file__).resolve().parent
 
 
 def main():
-    runtime = Path(os.environ.get("XDG_RUNTIME_DIR", DIRECTORY))
+    if os.name == "nt":
+        os.environ.setdefault("PYTHONUTF8", "1")
+    runtime = broker.DIRECTORY if os.name == "nt" else Path(os.environ.get("XDG_RUNTIME_DIR", DIRECTORY))
+    runtime.mkdir(parents=True, exist_ok=True)
     with (runtime / "ai-usage-overlay.lock").open("a") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+            if os.name == "nt":
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            if error.errno not in (errno.EACCES, errno.EAGAIN):
+                raise
             (runtime / "ai-usage-overlay.show").touch()
             return 0
         children = []

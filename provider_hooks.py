@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import subprocess
 import sys
 import tempfile
 import time
@@ -10,10 +11,11 @@ import time
 import broker
 
 SCRIPT = Path(__file__).resolve()
-SNAPSHOT = SCRIPT.with_name("claude-quota.json")
+SNAPSHOT = broker.DIRECTORY / "claude-quota.json" if os.name == "nt" else SCRIPT.with_name("claude-quota.json")
 
 
 def save(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as temp:
         json.dump(value, temp, indent=2)
         temp.write("\n")
@@ -26,7 +28,7 @@ def install(provider):
     else:
         path = Path.home() / ".claude/settings.json"
     settings = json.loads(path.read_text()) if path.exists() else {}
-    command = shlex.join([sys.executable, str(SCRIPT), provider])
+    command = subprocess.list2cmdline([sys.executable, str(SCRIPT), provider]) if os.name == "nt" else shlex.join([sys.executable, str(SCRIPT), provider])
     if provider == "codex":
         entries = settings.setdefault("hooks", {}).setdefault("PermissionRequest", [])
         entry = {"hooks": [{"type": "command", "command": command, "timeout": 120}]}

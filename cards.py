@@ -63,7 +63,7 @@ def reset_text(value, now=None):
     try:
         now = now or datetime.now().astimezone()
         reset = datetime.fromtimestamp(value).astimezone()
-        formatted = reset.strftime("%H:%M") if reset.date() == now.date() else reset.strftime("%b %-d, %H:%M").upper()
+        formatted = reset.strftime("%H:%M") if reset.date() == now.date() else f"{reset.strftime('%b').upper()} {reset.day}, {reset.strftime('%H:%M')}"
         seconds = max(0, int((reset - now).total_seconds()))
         minutes = seconds // 60
         if minutes < 60:

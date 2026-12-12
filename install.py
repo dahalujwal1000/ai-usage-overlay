@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import sys
+import subprocess
 
 def desktop_argument(value):
     escaped = str(value).replace("%", "%%")
@@ -15,6 +16,25 @@ def main():
     gi.require_version("Gtk", "3.0")
     from gi.repository import Gtk
     script = Path(__file__).resolve().with_name("start.py")
+    if os.name == "nt":
+        pythonw = Path(sys.executable).with_name("pythonw.exe")
+        if not pythonw.is_file():
+            raise SystemExit("Missing pythonw.exe. Extract the full Windows ZIP first.")
+        command = """
+        $ErrorActionPreference = "Stop"
+        $shell = New-Object -ComObject WScript.Shell
+        $programs = [Environment]::GetFolderPath("Programs")
+        $shortcut = $shell.CreateShortcut((Join-Path $programs "AI Usage Overlay.lnk"))
+        $shortcut.TargetPath = $env:WIDGET_PYTHON
+        $shortcut.WorkingDirectory = $env:WIDGET_ROOT
+        $shortcut.Arguments = "start.py"
+        $shortcut.Save()
+        """
+        subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
+                       env={**os.environ, "WIDGET_ROOT": str(script.parent), "WIDGET_PYTHON": str(pythonw)},
+                       check=True)
+        print("AI Usage Overlay added to Start. Keep this folder in place.")
+        return
     directory = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "applications"
     directory.mkdir(parents=True, exist_ok=True)
     entry = directory / "ai-usage-overlay.desktop"

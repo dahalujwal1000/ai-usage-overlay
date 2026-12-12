@@ -1,16 +1,36 @@
 #!/usr/bin/env python3
 """Desktop companion for locally connected coding assistants."""
 
-import cairo
 import json
 import os
+import sys
+import subprocess
 from pathlib import Path
 import time
 import broker
 from fonts import register_fonts
 
-# XWayland supports positioning and stacking on common Wayland compositors.
-os.environ["GDK_BACKEND"] = "x11"
+def configure_display():
+    if sys.platform != "win32":
+        os.environ["GDK_BACKEND"] = "x11"
+        return
+    os.environ["GDK_BACKEND"] = "win32"
+    runtime = Path(sys.executable).parent.parent
+    os.environ["GI_TYPELIB_PATH"] = str(runtime / "lib/girepository-1.0")
+    os.environ["GSETTINGS_SCHEMA_DIR"] = str(runtime / "share/glib-2.0/schemas")
+    os.environ["XDG_DATA_DIRS"] = str(runtime / "share")
+    query = runtime / "bin/gdk-pixbuf-query-loaders.exe"
+    if query.is_file():
+        broker.DIRECTORY.mkdir(parents=True, exist_ok=True)
+        cache = broker.DIRECTORY / "loaders.cache"
+        modules = runtime / "lib/gdk-pixbuf-2.0/2.10.0/loaders"
+        os.environ["GDK_PIXBUF_MODULEDIR"] = str(modules)
+        cache.write_bytes(subprocess.check_output([str(query)], creationflags=subprocess.CREATE_NO_WINDOW))
+        os.environ["GDK_PIXBUF_MODULE_FILE"] = str(cache)
+
+
+configure_display()
+import cairo
 import cards
 import orbs
 import gi
@@ -19,8 +39,12 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 
-STATE_FILE = Path(__file__).with_name("state.json")
-SHOW_FILE = Path(os.environ.get("XDG_RUNTIME_DIR", Path(__file__).resolve().parent)) / "ai-usage-overlay.show"
+if sys.platform == "win32":
+    STATE_FILE = broker.DIRECTORY / "state.json"
+    SHOW_FILE = broker.DIRECTORY / "ai-usage-overlay.show"
+else:
+    STATE_FILE = Path(__file__).with_name("state.json")
+    SHOW_FILE = Path(os.environ.get("XDG_RUNTIME_DIR", Path(__file__).resolve().parent)) / "ai-usage-overlay.show"
 COLLAPSE_AFTER = 15
 
 
@@ -115,7 +139,10 @@ class Overlay(Gtk.Application):
             return False
         if self.manual_position:
             x, y = self.manual_position
-            area = display.get_monitor_at_point(x, y).get_workarea()
+            monitor = display.get_monitor_at_point(x, y) or display.get_primary_monitor() or display.get_monitor(0)
+            if not monitor:
+                return False
+            area = monitor.get_workarea()
             width, height = self.window.get_size()
             self.window.move(max(area.x, min(x, area.x + area.width - width)), max(area.y, min(y, area.y + area.height - height)))
             return False
@@ -272,10 +299,16 @@ class Overlay(Gtk.Application):
                 if origin is None:
                     continue
                 region.union(orbs.shape_region(*origin))
-        surface.shape_combine_region(region, 0, 0)
+        try:
+            surface.shape_combine_region(region, 0, 0)
+        except (AttributeError, NotImplementedError):
+            pass
         if region is None:
             region = cairo.Region(cairo.RectangleInt(0, 0, surface.get_width(), surface.get_height()))
-        surface.input_shape_combine_region(region, 0, 0)
+        try:
+            surface.input_shape_combine_region(region, 0, 0)
+        except (AttributeError, NotImplementedError):
+            pass
         return False
 
     def render(self):

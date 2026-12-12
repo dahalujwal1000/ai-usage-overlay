@@ -6,11 +6,13 @@ import json
 import os
 from pathlib import Path
 import shlex
+import subprocess
+import sys
 import tempfile
 
 SETTINGS = Path.home() / ".claude" / "settings.json"
 BROKER = Path(__file__).resolve().with_name("broker.py")
-COMMAND = f"python3 {shlex.quote(str(BROKER))} hook"
+COMMAND = subprocess.list2cmdline([sys.executable, str(BROKER), "hook"]) if os.name == "nt" else f"python3 {shlex.quote(str(BROKER))} hook"
 
 
 def main():

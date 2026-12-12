@@ -53,14 +53,14 @@ def main():
                 'tool_name': tool.get('title') or tool.get('kind') or 'Tool request',
                 'tool_input': tool.get('rawInput') or tool}
         try:
-            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stream:
+            stream, token = broker.connect(115)
+            with stream:
                 stream.settimeout(115)
                 with pending_lock:
                     if state['cancelled']:
                         return
                     state['socket'] = stream
-                stream.connect(str(broker.SOCKET))
-                broker.send(stream, {'action': 'request', 'data': data})
+                broker.send_request(stream, {'action': 'request', 'data': data}, token)
                 result = broker.receive(stream)
             decision = result.get('decision')
             option_kind = 'allow_once' if decision == 'allow' else 'reject_once'

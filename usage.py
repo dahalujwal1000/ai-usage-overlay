@@ -5,8 +5,11 @@ import os
 import sqlite3
 from datetime import datetime
 from pathlib import Path
+import broker
 
 HOME = Path.home()
+
+
 class SessionLog:
     """Keep counters only, resuming after the last complete JSONL record."""
     def __init__(self):
@@ -21,7 +24,7 @@ class SessionLog:
     def read(self, path, accept):
         with path.open("rb") as stream:
             stat = os.fstat(stream.fileno())
-            identity = (stat.st_dev, stat.st_ino)
+            identity = (str(path), stat.st_dev, stat.st_ino)
             rewritten = stat.st_size == self.offset and stat.st_mtime_ns != self.modified
             if self.identity != identity or stat.st_size < self.offset or rewritten:
                 self.__init__()
@@ -94,8 +97,12 @@ def claude_usage():
 
 
 def opencode_usage():
-    path = HOME / '.local/share/opencode/opencode.db'
-    if not path.exists():
+    candidates = [Path(os.environ.get('XDG_DATA_HOME', HOME / '.local/share')) / 'opencode/opencode.db',
+                  HOME / '.local/share/opencode/opencode.db']
+    if os.name == 'nt' and os.environ.get('LOCALAPPDATA'):
+        candidates.append(Path(os.environ['LOCALAPPDATA']) / 'opencode/opencode.db')
+    path = next((candidate for candidate in candidates if candidate.exists()), None)
+    if path is None:
         return None
     with sqlite3.connect(f'{path.as_uri()}?mode=ro', uri=True, timeout=1) as connection:
         row = connection.execute(
@@ -110,8 +117,7 @@ def opencode_usage():
 
 
 def antigravity_usage():
-    runtime = Path(os.environ.get('XDG_RUNTIME_DIR', f'/tmp/ai-usage-overlay-{os.getuid()}'))
-    files = (runtime / 'ai-usage-overlay').glob('antigravity-*.json')
+    files = broker.DIRECTORY.glob('antigravity-*.json')
     path = max(files, key=lambda item: item.stat().st_mtime, default=None)
     if path is None:
         return None

@@ -1,11 +1,13 @@
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import fs from "node:fs";
 
 export const UsageOverlay = async ({ client, directory }) => {
   const pending = new Map();
-  const runtime = process.env.XDG_RUNTIME_DIR || `/tmp/ai-usage-overlay-${os.userInfo().uid}`;
-  const socketPath = path.join(runtime, "ai-usage-overlay", "approvals.sock");
+  const windows = process.platform === "win32";
+  const runtime = windows ? process.env.LOCALAPPDATA : (process.env.XDG_RUNTIME_DIR || `/tmp/ai-usage-overlay-${os.userInfo().uid}`);
+  const directoryPath = path.join(runtime, "ai-usage-overlay");
 
   return {
     event: async ({ event }) => {
@@ -18,11 +20,16 @@ export const UsageOverlay = async ({ client, directory }) => {
       }
       if (event.type !== "permission.asked" || !item?.id || pending.has(item.id)) return;
 
-      const socket = net.createConnection(socketPath);
+      let endpoint;
+      try {
+        endpoint = windows ? JSON.parse(fs.readFileSync(path.join(directoryPath, "approvals-endpoint.json"), "utf8")) : null;
+      } catch { return; }
+      const socket = windows ? net.createConnection({ host: "127.0.0.1", port: endpoint.port }) : net.createConnection(path.join(directoryPath, "approvals.sock"));
       pending.set(item.id, socket);
       socket.setTimeout(110000, () => socket.destroy());
       socket.on("connect", () => socket.write(JSON.stringify({
         action: "request",
+        ...(endpoint ? { token: endpoint.token } : {}),
         data: {
           provider: "OpenCode",
           session_id: item.sessionID,
