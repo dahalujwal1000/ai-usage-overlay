@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+/state.json
+/state.*.tmp
+/claude-quota.json
+/dist/
+/.venv/
+/ai-usage-overlay.lock
+/ai-usage-overlay.show
