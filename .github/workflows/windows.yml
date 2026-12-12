@@ -44,7 +44,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & .\runtime\bin\python.exe ..\..\windows\smoke.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & 7z a -tzip ..\AI-Usage-Overlay-Windows-x64.zip .\* -xr!__pycache__ -xr!*.pyc
+          & .\runtime\bin\python.exe ..\..\windows\package.py
       - uses: actions/upload-artifact@v4
         with:
           name: AI-Usage-Overlay-Windows-x64
