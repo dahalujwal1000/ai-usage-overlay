@@ -30,24 +30,16 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
-if sys.platform == "win32":
-    STATE_FILE = broker.DIRECTORY / "state.json"
-    SHOW_FILE = broker.DIRECTORY / "ai-usage-overlay.show"
-else:
-    STATE_FILE = Path(__file__).with_name("state.json")
-    SHOW_FILE = Path(os.environ.get("XDG_RUNTIME_DIR", Path(__file__).resolve().parent)) / "ai-usage-overlay.show"
-COLLAPSE_AFTER = 15
+STATE_FILE = broker.DIRECTORY / "state.json"
 
 
 class Overlay(Gtk.Application):
     def __init__(self):
         super().__init__(application_id="local.ai.usage.overlay", flags=Gio.ApplicationFlags.NON_UNIQUE)
-        self.expanded = True
-        self.last_interaction = time.monotonic()
-        self.hovered = False
+        self.expanded = False
+        self.opened_manually = False
         self.manual_position = None
         self.drag_start = None
-        self.last_notice = None
         self.last_pending = set()
         self.sync_time = None
         self.clock_slot = None
@@ -75,9 +67,6 @@ class Overlay(Gtk.Application):
         self.window.connect("map-event", self.mapped)
         self.window.connect("configure-event", self.track_move)
         self.user_placed = False
-        self.window.connect("enter-notify-event", self.enter)
-        self.window.connect("leave-notify-event", self.leave)
-        self.window.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
         css = Gtk.CssProvider()
         css.load_from_data((cards.CSS + """
             window.orb-surface, window.orb-surface decoration { background: transparent; border: none; box-shadow: none; }
@@ -114,16 +103,6 @@ class Overlay(Gtk.Application):
             self.manual_position = tuple(window.get_position())
         return False
 
-    def enter(self, *_args):
-        self.hovered = True
-        return False
-
-    def leave(self, _window, event):
-        if event.detail != Gdk.NotifyType.INFERIOR:
-            self.hovered = False
-            self.last_interaction = time.monotonic()
-        return False
-
     def place(self):
         display = self.window.get_display()
         if self.drag_start:
@@ -153,6 +132,16 @@ class Overlay(Gtk.Application):
         handle.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.BUTTON1_MOTION_MASK)
 
         def press(widget, event):
+            if clickable and event.button == 3:
+                menu = Gtk.Menu()
+                close = Gtk.MenuItem(label="Quit AI Usage Overlay")
+                close.connect("activate", lambda _: self.quit())
+                menu.append(close)
+                menu.attach_to_widget(widget, None)
+                menu.connect("selection-done", lambda popup: popup.destroy())
+                menu.show_all()
+                menu.popup_at_pointer(event)
+                return True
             if event.button != 1:
                 return False
             self.drag_start = (event.x_root, event.y_root, *self.window.get_position())
@@ -173,7 +162,6 @@ class Overlay(Gtk.Application):
         def release(widget, event):
             if event.button == 1 and self.drag_start:
                 self.drag_start = None
-                self.last_interaction = time.monotonic()
                 if clickable and not self.dragged:
                     self.toggle(child)
                 else:
@@ -195,7 +183,7 @@ class Overlay(Gtk.Application):
 
     def toggle(self, _button=None):
         self.expanded = not self.expanded
-        self.last_interaction = time.monotonic()
+        self.opened_manually = self.expanded and not self.last_pending
         self.render()
 
     def refresh(self):
@@ -210,26 +198,23 @@ class Overlay(Gtk.Application):
             data = {}
         if self.sync_time and time.time() - self.sync_time > 35:
             data = {"providers": [], "notice": "Live updates paused. Reconnecting…"}
-        notice = data.get("notice")
-        if notice:
-            notice = (data.get("notice_id"), notice)
         try:
             pending = broker.call({"action": "list"}, timeout=0.2)
             if not isinstance(pending, list):
                 pending = []
         except (OSError, ValueError):
             pending = []
-        ids = {str(item.get("id")) for item in pending if isinstance(item, dict) and item.get("id") is not None} if isinstance(pending, list) else set()
-        wake = bool(notice and notice != self.last_notice) or bool(ids - self.last_pending)
-        self.last_notice = notice
+        ids = {str(item.get("id")) for item in pending if isinstance(item, dict) and item.get("id")} if isinstance(pending, list) else set()
+        wake = bool(ids - self.last_pending)
         self.last_pending = ids
         was_expanded = self.expanded
         if wake:
             self.expanded = True
-            self.last_interaction = time.monotonic()
             self.window.show()
+        elif not ids and not self.opened_manually:
+            self.expanded = False
         slot = int(time.time() // 30)
-        if data != self.state or pending != self.approvals or wake or (self.expanded and slot != self.clock_slot):
+        if self.clock_slot is None or data != self.state or pending != self.approvals or wake or (self.expanded and slot != self.clock_slot):
             update_only = (self.expanded and was_expanded and getattr(self, "summary", None) is not None
                            and pending == self.approvals and self.summary.get_mapped())
             self.clock_slot = slot
@@ -246,28 +231,13 @@ class Overlay(Gtk.Application):
             self.approval_error = None if result.get("ok") else result.get("error", "Request expired")
         except (OSError, ValueError):
             self.approval_error = "Approval connection unavailable"
-        self.last_interaction = time.monotonic()
         self.refresh()
         self.render()
 
     def tick(self):
         if self.drag_start:
             return True
-        try:
-            SHOW_FILE.unlink()
-        except FileNotFoundError:
-            pass
-        except OSError:
-            pass
-        else:
-            self.expanded = True
-            self.last_interaction = time.monotonic()
-            self.render()
-            self.window.show()
         self.refresh()
-        if self.expanded and not self.hovered and not self.last_pending and time.monotonic() - self.last_interaction >= COLLAPSE_AFTER:
-            self.expanded = False
-            self.render()
         return True
 
     def clear_orb_background(self, window, cr):
@@ -441,6 +411,8 @@ class Overlay(Gtk.Application):
             message = "No supported coding tool is running." if self.state else "Waiting for tool detection…"
             self.summary.pack_start(self.label(message, "muted"), False, False, 0)
         for item in active:
+            if item.get("done"):
+                self.summary.pack_start(self.label(f"{item['name']} · Done", "notice"), False, False, 0)
             self.summary.pack_start(cards.build_card(item), False, False, 0)
         count = len(active)
         self.footer.set_markup(f'<span foreground="#1ba84a">●</span>  {count} AGENT{"S" if count != 1 else ""} LIVE')

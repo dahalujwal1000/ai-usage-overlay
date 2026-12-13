@@ -6,10 +6,10 @@ Provide a compact desktop companion for Claude Code, Codex, OpenCode and Antigra
 
 ## Everyday interaction
 
-1. Start the app. It scans running processes and periodically updates the list. A running process establishes detection only. A separate integration establishes whether usage and approvals are connected.
+1. At login the watcher starts the panel when Claude Code or Codex is running and stops it when both have exited. The panel periodically updates the list of running processes. A running process establishes detection only. A separate integration establishes whether usage and approvals are connected.
 2. The expanded panel lists detected tools and connection status. Each connected usage window shows its reported usage, remaining percentage, reset time, and session tokens or cost when available. Unknown values appear as unavailable. Multiple quota windows remain distinct.
-3. After an idle interval, the panel collapses to a small icon. Clicking the icon expands the panel. Interaction restarts the idle timer.
-4. A new supported message, quota threshold crossing, or permission request expands the panel and draws attention. Repeated readings within the same quota window do not generate repeated threshold alerts. A new reset window permits alerts again.
+3. Click a compact icon to open the panel and use the minus button to minimize it. A panel opened automatically for permissions collapses when the last request clears.
+4. Only a new permission request automatically expands the panel. Session updates, tool launches and quota alerts appear in the expanded panel without opening it. Repeated readings within the same quota window do not generate repeated threshold alerts. A new reset window permits alerts again.
 5. A permission card identifies the provider, session and project when available, and displays the full command or requested operation. Approve and decline reply to that specific pending request. The card reflects success, expiry, or an error. Approval requests remain visible until resolved and cannot silently become approvals.
 6. When a process exits, update its running status. Keep pending requests visible until the associated connection confirms resolution or disconnection, and mark stale usage with its last update time.
 
@@ -32,10 +32,10 @@ Keep configuration and transient state local. Bind any local integration endpoin
 
 ## Delivery milestones
 
-1. Create a runnable desktop panel with detection, explicit connection states, manual collapse and expansion, and idle collapse.
+1. Create a runnable desktop panel with detection, explicit connection states, permission-driven expansion and collapse.
 2. Add provider adapters using supported local interfaces. Verify real quota windows, reset times and session values independently for each provider.
 3. Add quota threshold reminders with reset-aware deduplication and stale-data handling.
 4. Add permission request routing and test allow, deny, duplicate response, timeout, disconnect and simultaneous sessions.
-5. Add supported message notifications, settings for idle time and thresholds, and end-to-end verification on GNOME Wayland.
+5. Add supported message notifications, threshold settings, and end-to-end verification on GNOME Wayland.
 
 The application should clearly indicate which milestones and providers are operational as implementation progresses.

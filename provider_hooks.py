@@ -11,7 +11,7 @@ import time
 import broker
 
 SCRIPT = Path(__file__).resolve()
-SNAPSHOT = broker.DIRECTORY / "claude-quota.json" if os.name == "nt" else SCRIPT.with_name("claude-quota.json")
+SNAPSHOT = broker.DIRECTORY / "claude-quota.json"
 
 
 def save(path, value):

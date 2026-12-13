@@ -25,7 +25,17 @@ Restart Claude Code and OpenCode after installing their hooks. Review the Codex 
 
 Windows stores runtime data in `%LOCALAPPDATA%\ai-usage-overlay`. Approval connections use an authenticated loopback socket. The app uses the current Windows account and requires no administrator installation.
 
-## Linux installation
+## Fedora RPM (x86_64)
+
+Download the RPM from [Releases](https://github.com/dahalujwal1000/ai-usage-overlay/releases). In the download folder run:
+
+```sh
+sudo dnf install ./ai-usage-overlay-0.3.0-1.x86_64.rpm
+```
+
+Launch **AI Usage Overlay** from the applications menu. For optional login startup and provider setup, run the commands below from `/usr/libexec/ai-usage-overlay` as your regular user. The RPM already includes the desktop launcher. Linux stores temporary state under the user runtime directory.
+
+## Linux archive installation
 
 Download and extract a release archive into a permanent folder, or clone this repository. The app uses the Linux system Python with GTK 3, PyGObject, Pycairo, the GI Cairo bindings, Fontconfig and an X11 display or XWayland. The desktop integration has been tested on Fedora GNOME with XWayland.
 
@@ -49,6 +59,12 @@ From inside the extracted or cloned folder:
 
 Search the applications menu for **AI Usage Overlay**. Keep the folder in place because the launcher runs its local copy. To try it without installing the launcher, run `/usr/bin/python3 start.py`.
 
+## Start at login
+
+On Linux run `/usr/bin/python3 install.py --autostart`. On Windows run `.\runtime\bin\python.exe install.py --autostart` from the extracted folder. To disable login startup, remove the AI Usage Overlay entry from your desktop's startup applications.
+
+The launcher runs a background watcher. It checks every two seconds for Claude Code or Codex. The panel starts compact when either runs and exits after two consecutive checks find neither. The watcher stays available for the next session. Quitting the panel manually suppresses it until both tools have exited. OpenCode and Antigravity still appear alongside these tools. To run the panel independently, launch `start.py --panel` with the same Python interpreter.
+
 ## Connect your tools
 
 Process detection works when the app starts. Enable the integrations you use from the same folder:
@@ -60,7 +76,9 @@ Process detection works when the app starts. Enable the integrations you use fro
 
 ## Desktop behavior
 
-Open **AI Usage Overlay** from the applications menu. On GNOME it uses GTK 3 and XWayland to stay above ordinary windows across workspaces. Click the compact icon to expand it. After 15 seconds away from the panel it collapses. A pending approval keeps it open. Launching the app again expands the existing panel.
+Open **AI Usage Overlay** from the applications menu. On GNOME it uses GTK 3 and XWayland to stay above ordinary windows across workspaces. Click a compact icon to open the panel and use the minus button to minimize it. A panel opened automatically for permissions collapses when the last request clears. Right-click the icon to quit.
+
+When the latest local Codex or Claude Code session finishes a turn, its icon turns green and shows **Done** for six seconds. This leaves the panel compact. Done means the assistant finished responding, regardless of whether the task succeeded.
 
 The panel lists running tools and explains when a tool has no usage data. A session total includes token consumption reported by the provider and can grow beyond the context window. Account percentages describe separate quota windows. Reminders trigger at 20% and 5% remaining for each reported window during the monitor run.
 

@@ -61,7 +61,7 @@ class SyncTests(unittest.TestCase):
             clock.return_value = 1802
             self.assertIn("stale", read()["quota_status"])
 
-    def test_first_message_wakes_once_after_idle(self):
+    def test_first_message_creates_one_notice_after_idle(self):
         monitor = detect.Monitor()
         snapshot = {"Codex": {}}
         with (

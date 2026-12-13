@@ -45,7 +45,12 @@ def make_orb(item, toggle):
     name_short = {'Claude Code': 'CLAUDE', 'Codex': 'CODEX', 'OpenCode': 'OPENCODE', 'Antigravity': 'ANTIGRAVITY'}.get(name, name.upper())
     label = f'{name}: ' + (f'{used:.0f}% of 5-hour window used' if used is not None else '5-hour usage unavailable')
     label += ', ' + (f'{100 - weekly:.0f}% of weekly left' if weekly is not None else 'weekly usage unavailable')
-    label += '. Open usage panel'
+    done = item.get('done')
+    if done:
+        color = (0.72, 0.96, 0.80)
+        text_color = (0.04, 0.32, 0.20)
+        label = f'{name}: Done. {label}'
+    label += '. Click to open usage. Right-click to quit'
 
     button = Gtk.Button()
     button.set_size_request(WIDTH, HEIGHT)
@@ -80,7 +85,10 @@ def make_orb(item, toggle):
 
         cr.set_source_rgb(*text_color)
         centered(name_short, 32, 8, 'JetBrains Mono')
-        centered(f'{used:.0f}%' if used is not None else '—', 53, 23, 'Space Grotesk')
+        if done:
+            centered('Done', 53, 20, 'Space Grotesk')
+        else:
+            centered(f'{used:.0f}%' if used is not None else '—', 53, 23, 'Space Grotesk')
         centered(f'WK {100 - weekly:.0f}% LEFT' if weekly is not None else 'WK —', 65, 8, 'JetBrains Mono')
         if widget.has_focus():
             cr.set_source_rgb(0.05, 0.05, 0.05)

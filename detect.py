@@ -16,9 +16,7 @@ import time
 import usage
 import broker
 
-DIRECTORY = Path(__file__).resolve().parent
-
-STATE = (broker.DIRECTORY if os.name == "nt" else DIRECTORY) / "state.json"
+STATE = broker.DIRECTORY / "state.json"
 codex_limits = None
 codex_active = threading.Event()
 probe_pid = None
@@ -179,6 +177,8 @@ def merge_codex_quota(item, sources, now):
 
 class Monitor:
     def __init__(self):
+        self.started = time.time()
+        self.done_until = {}
         self.events = {}
         self.active = None
         self.alerted = {}
@@ -208,10 +208,15 @@ class Monitor:
         for name, executables in PROVIDERS.items():
             running = bool(names & executables)
             item = dict(snapshots.get(name, {}), name=name, running=running)
+            completed = item.pop("completed_at", None)
+            if running and completed and self.started <= completed <= now:
+                self.done_until[name] = max(self.done_until.get(name, 0), completed + 6)
+            if running and now < self.done_until.get(name, 0):
+                item["done"] = True
             local_limits = item.pop("limits", None)
             if name == "Claude Code":
                 try:
-                    snapshot = json.loads(((broker.DIRECTORY if os.name == "nt" else DIRECTORY) / "claude-quota.json").read_text())
+                    snapshot = json.loads((broker.DIRECTORY / "claude-quota.json").read_text())
                     apply_quota(item, snapshot["updated"], snapshot["windows"], now)
                 except (OSError, ValueError, KeyError, TypeError):
                     pass

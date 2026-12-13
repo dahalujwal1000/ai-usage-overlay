@@ -10,3 +10,5 @@ __pycache__/
 /native/target/
 /overlay-reader
 /overlay-reader.exe
+
+/ai-usage-overlay-watch.lock

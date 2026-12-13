@@ -3,6 +3,7 @@
 import errno
 import broker
 import os
+import subprocess
 from pathlib import Path
 import threading
 import traceback
@@ -17,12 +18,46 @@ else:
 DIRECTORY = Path(__file__).resolve().parent
 
 
+def watch():
+    import detect
+
+    triggers = detect.PROVIDERS["Claude Code"] | detect.PROVIDERS["Codex"]
+    panel = None
+    missed = 0
+    paused = False
+    try:
+        while True:
+            if panel is not None and panel.poll() is not None:
+                # Respect Quit until the current group of sessions has ended.
+                paused = panel.returncode == 0
+                panel = None
+            if triggers.intersection(detect.detect_processes()):
+                missed = 0
+                if panel is None and not paused:
+                    panel = subprocess.Popen([sys.executable, str(DIRECTORY / "start.py"), "--panel"])
+            else:
+                missed += 1
+                if missed >= 2:
+                    paused = False
+                    if panel is not None:
+                        panel.terminate()
+                        panel.wait()
+                        panel = None
+            time.sleep(2)
+    finally:
+        if panel is not None and panel.poll() is None:
+            panel.terminate()
+            panel.wait()
+
+
 def main():
     if os.name == "nt":
         os.environ.setdefault("PYTHONUTF8", "1")
-    runtime = broker.DIRECTORY if os.name == "nt" else Path(os.environ.get("XDG_RUNTIME_DIR", DIRECTORY))
+    runtime = broker.DIRECTORY if os.name == "nt" else Path(os.environ.get("XDG_RUNTIME_DIR", broker.DIRECTORY))
     runtime.mkdir(parents=True, exist_ok=True)
-    with (runtime / "ai-usage-overlay.lock").open("a") as lock:
+    is_panel = "--panel" in sys.argv
+    filename = "ai-usage-overlay.lock" if is_panel else "ai-usage-overlay-watch.lock"
+    with (runtime / filename).open("a") as lock:
         try:
             if os.name == "nt":
                 lock.seek(0)
@@ -32,8 +67,9 @@ def main():
         except OSError as error:
             if error.errno not in (errno.EACCES, errno.EAGAIN):
                 raise
-            (runtime / "ai-usage-overlay.show").touch()
             return 0
+        if not is_panel:
+            return watch()
         import detect
         import overlay
 

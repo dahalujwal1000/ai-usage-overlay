@@ -47,7 +47,12 @@ def main():
         while Gtk.events_pending():
             Gtk.main_iteration()
         assert app.window.get_mapped()
+        assert not app.expanded
+        app.gauges[0].clicked()
+        app.tick()
+        assert app.expanded
         app.toggle()
+        assert not app.expanded
         assert len(app.gauges) == 2
         for decision in ("allow", "deny"):
             proc = subprocess.Popen([sys.executable, "broker.py", "hook"],

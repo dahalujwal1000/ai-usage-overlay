@@ -22,6 +22,34 @@ def quota_window(item, weekly=False):
     return {}
 
 
+def completion_time(path, end, provider):
+    """Check the latest complete records, including with older native readers."""
+    with path.open("rb") as stream:
+        start = max(0, end - 512 * 1024)
+        stream.seek(start)
+        lines = stream.read(end - start).split(b"\n")
+    marker = b"task_complete" if provider == "Codex" else b"end_turn"
+    for line in reversed(lines):
+        if marker not in line:
+            continue
+        try:
+            record = json.loads(line)
+            if provider == "Codex":
+                payload = record.get("payload") or {}
+                if record.get("type") != "event_msg" or payload.get("type") != "task_complete":
+                    continue
+                if payload.get("root_turn_id") and payload["root_turn_id"] != payload.get("turn_id"):
+                    continue
+            else:
+                if record.get("type") != "assistant" or record.get("isSidechain") or record.get("isApiErrorMessage"):
+                    continue
+                if (record.get("message") or {}).get("stop_reason") != "end_turn":
+                    continue
+            return datetime.fromisoformat(record["timestamp"].replace("Z", "+00:00")).timestamp()
+        except (KeyError, ValueError, AttributeError, OverflowError, OSError):
+            continue
+
+
 class SessionLog:
     """Keep counters only, resuming after the last complete JSONL record."""
     def __init__(self):
@@ -32,6 +60,14 @@ class SessionLog:
         self.messages = {}
         self.event = None
         self.limits = None
+        self.checked_offset = 0
+        self.completed_at = None
+
+    def completion(self, path, provider):
+        if self.checked_offset != self.offset:
+            self.completed_at = completion_time(path, self.offset, provider)
+            self.checked_offset = self.offset
+        return self.completed_at
 
     def read(self, path, accept):
         with path.open("rb") as stream:
@@ -121,7 +157,8 @@ def codex_usage():
     if path is None:
         return None
     codex_log.read(path, codex_log.codex)
-    result = {"event_id": codex_log.event, "limits": codex_log.limits}
+    result = {"event_id": codex_log.event, "limits": codex_log.limits,
+              "completed_at": codex_log.completion(path, "Codex")}
     if codex_log.total is not None:
         result["usage"] = f"{codex_log.total:,} tokens"
     return result
@@ -132,8 +169,10 @@ def claude_usage():
     if path is None:
         return None
     claude_log.read(path, claude_log.claude)
+    result = {"event_id": claude_log.event, "completed_at": claude_log.completion(path, "Claude Code")}
     if claude_log.total is not None:
-        return {"usage": f"{claude_log.total:,} tokens", "event_id": claude_log.event}
+        result["usage"] = f"{claude_log.total:,} tokens"
+    return result
 
 
 def opencode_usage():
