@@ -54,6 +54,10 @@ def detect_processes():
                 exe = Path(os.fsdecode(arguments[0])).name.lower()
                 if exe.startswith("codex-linux-sandbox"):
                     continue
+                # The managed daemon and its PID updater outlive the terminal.
+                if (len(arguments) > 1 and arguments[1] == b"app-server"
+                        and (exe in PROVIDERS["Codex"] or comm in PROVIDERS["Codex"])):
+                    continue
                 names.update((exe, comm))
         except (OSError, UnicodeError):
             continue

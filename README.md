@@ -30,7 +30,7 @@ Windows stores runtime data in `%LOCALAPPDATA%\ai-usage-overlay`. Approval conne
 Download the RPM from [Releases](https://github.com/dahalujwal1000/ai-usage-overlay/releases). In the download folder run:
 
 ```sh
-sudo dnf install ./ai-usage-overlay-0.3.0-1.x86_64.rpm
+sudo dnf install ./ai-usage-overlay-0.3.1-1.x86_64.rpm
 ```
 
 Launch **AI Usage Overlay** from the applications menu. For optional login startup and provider setup, run the commands below from `/usr/libexec/ai-usage-overlay` as your regular user. The RPM already includes the desktop launcher. Linux stores temporary state under the user runtime directory.

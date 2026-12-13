@@ -1,11 +1,34 @@
 """Exercise the watcher without starting a desktop app."""
+import os
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+import detect
 import start
 
 
 class WatchTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "posix", "uses Linux process records")
+    def test_codex_servers_do_not_keep_panel_open(self):
+        with tempfile.TemporaryDirectory() as directory:
+            def process(pid, *args):
+                path = Path(directory) / str(pid)
+                path.mkdir()
+                (path / "comm").write_text("codex\n")
+                (path / "cmdline").write_bytes(b"\0".join((b"/bin/codex", *args, b"")))
+                return path
+
+            server = process(1, b"app-server", b"--listen", b"unix://", b"--managed-daemon")
+            updater = process(2, b"app-server", b"daemon", b"pid-update-loop")
+            terminal = process(3)
+            with patch.object(Path, "iterdir", side_effect=[
+                [server, updater, terminal], [server, updater]
+            ]):
+                self.assertEqual(detect.detect_processes(), {"codex"})
+                self.assertEqual(detect.detect_processes(), set())
+
     def test_shared_panel_stops_and_restarts(self):
         sessions = [set(), {"opencode"}, {"claude"}, {"claude", "codex"},
                     {"codex"}, set(), {"codex"}, set(), set(), {"claude-code"}]
