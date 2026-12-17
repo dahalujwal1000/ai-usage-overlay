@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Usage Overlay – Claude Code &amp; Codex Usage Limit Monitor for Windows and Linux</title>
+<meta name="description" content="Free, open-source desktop widget that shows your Claude Code, Codex, OpenCode and Antigravity usage limits, 5-hour and weekly quota, reset timers and tokens, always on top. Approve agent tool requests without switching windows.">
+<meta name="keywords" content="claude code usage limit, claude code usage monitor, claude code quota, claude 5 hour limit, codex rate limit, codex usage tracker, ai usage overlay, claude usage widget, opencode, antigravity, windows, linux">
+<link rel="canonical" href="https://dahalujwal1000.github.io/ai-usage-overlay/">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#f4f1ed">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AI Usage Overlay">
+<meta property="og:title" content="AI Usage Overlay – never get surprised by a Claude Code or Codex usage limit">
+<meta property="og:description" content="A tiny always-on-top widget showing your Claude Code, Codex, OpenCode and Antigravity quota, reset timers and tokens. Free and open source for Windows and Linux.">
+<meta property="og:url" content="https://dahalujwal1000.github.io/ai-usage-overlay/">
+<meta property="og:image" content="https://dahalujwal1000.github.io/ai-usage-overlay/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AI Usage Overlay showing Claude Code and Codex quota gauges and panels">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="AI Usage Overlay – Claude Code &amp; Codex usage limit monitor">
+<meta name="twitter:description" content="Always-on-top quota, reset timers and approvals for Claude Code, Codex, OpenCode and Antigravity. Free for Windows and Linux.">
+<meta name="twitter:image" content="https://dahalujwal1000.github.io/ai-usage-overlay/og.png">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "AI Usage Overlay",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Windows 10, Windows 11, Linux",
+  "description": "Floating always-on-top widget that shows Claude Code, Codex, OpenCode and Antigravity usage limits, quota windows, reset timers and token totals, and lets you approve agent tool requests.",
+  "url": "https://dahalujwal1000.github.io/ai-usage-overlay/",
+  "downloadUrl": "https://github.com/dahalujwal1000/ai-usage-overlay/releases/latest",
+  "softwareVersion": "0.3.1",
+  "license": "https://opensource.org/licenses/MIT",
+  "image": "https://dahalujwal1000.github.io/ai-usage-overlay/og.png",
+  "screenshot": "https://dahalujwal1000.github.io/ai-usage-overlay/screenshots/hero.png",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "codeRepository": "https://github.com/dahalujwal1000/ai-usage-overlay"
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {"@type": "Question", "name": "How do I see my Claude Code usage limit?",
+     "acceptedAnswer": {"@type": "Answer", "text": "Install AI Usage Overlay and run provider_hooks.py install claude. Claude Code's status line then feeds your 5-hour and weekly quota and reset times into an always-on-top widget on your desktop."}},
+    {"@type": "Question", "name": "How do I track my Codex rate limit?",
+     "acceptedAnswer": {"@type": "Answer", "text": "AI Usage Overlay reads Codex session usage and account rate limits automatically from your local Codex session files and app server. No setup is needed beyond starting the overlay."}},
+    {"@type": "Question", "name": "Does AI Usage Overlay send my data anywhere?",
+     "acceptedAnswer": {"@type": "Answer", "text": "No. It reads local files and local processes only. Approval requests travel over an authenticated loopback socket. There is no account, no API key and no telemetry."}},
+    {"@type": "Question", "name": "Do I need an API key?",
+     "acceptedAnswer": {"@type": "Answer", "text": "No. It works with your existing Claude Code and Codex logins by reading what those tools already record locally."}},
+    {"@type": "Question", "name": "Which operating systems are supported?",
+     "acceptedAnswer": {"@type": "Answer", "text": "Windows 10 and 11 (x64, portable ZIP, no admin rights) and Linux (Fedora RPM or any distribution with GTK 3 and X11 or XWayland)."}}
+  ]
+}
+</script>
+
+<style>
+@font-face { font-family: "Space Grotesk"; src: url(fonts/SpaceGrotesk.ttf) format("truetype"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url(fonts/JetBrainsMono.ttf) format("truetype"); font-weight: 100 800; font-display: swap; }
+:root {
+  --bg: #f4f1ed; --paper: #fffdfa; --ink: #343748; --muted: #5f5c56; --line: #aaa9b6;
+  --claude: #ffcfb5; --codex: #c4d8ff; --open: #c1edd3; --agy: #ffe2aa; --ok: #1ba84a;
+  --sans: "Space Grotesk", Inter, system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+img { max-width: 100%; height: auto; display: block; }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+.mono { font-family: var(--mono); font-weight: 700; letter-spacing: .02em; text-transform: uppercase; }
+
+nav { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
+nav .brand { display: flex; gap: 10px; align-items: center; font-weight: 700; font-size: 20px; text-decoration: none; }
+nav .brand img { width: 30px; }
+nav .links { display: flex; gap: 22px; font-size: 13px; }
+nav .links a { text-decoration: none; }
+nav .links a:hover { text-decoration: underline; }
+
+.hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; align-items: center; padding: 40px 0 80px; }
+.eyebrow { display: inline-flex; gap: 8px; align-items: center; background: var(--ink); color: var(--paper); border-radius: 999px; padding: 6px 14px; font-size: 12px; }
+.eyebrow::before { content: "●"; color: #b8f53b; }
+h1 { font-size: clamp(44px, 6vw, 78px); line-height: .98; letter-spacing: -0.04em; margin: 22px 0 20px; }
+h1 em { font-style: normal; background: var(--claude); border-radius: 14px; padding: 0 .12em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.lede { font-size: 21px; color: var(--ink); max-width: 34em; margin: 0 0 30px; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 22px; }
+.btn { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; border: 2px solid var(--line); border-radius: 14px; padding: 14px 22px; font-weight: 700; font-size: 17px; background: var(--paper); box-shadow: 4px 4px 0 #c7c5ce; transition: transform .12s, box-shadow .12s; }
+.btn:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 #c7c5ce; }
+.btn:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #c7c5ce; }
+.btn.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.btn svg { width: 20px; height: 20px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; }
+.chip { border-radius: 999px; padding: 6px 13px; }
+.meta { color: var(--muted); font-size: 12px; margin-top: 18px; }
+
+.stage { position: relative; }
+.stage .demo { border-radius: 28px; width: min(420px, 100%); margin: 0 auto; }
+
+section { padding: 72px 0; }
+h2 { font-size: clamp(32px, 4vw, 48px); letter-spacing: -0.03em; line-height: 1.05; margin: 0 0 14px; }
+.sub { color: var(--muted); max-width: 40em; margin: 0 0 40px; }
+
+.problem { background: var(--ink); color: var(--paper); border-radius: 36px; padding: 56px; display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
+.problem h2 { color: var(--paper); }
+.problem p { color: #d9d7e0; margin: 0 0 14px; }
+.problem .term { background: #23252f; border-radius: 18px; padding: 22px; font: 15px/1.7 var(--mono); color: #d9d7e0; }
+.term .warn { color: var(--claude); }
+.term .dim { color: #8b8ea3; }
+
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.card { background: var(--paper); border: 2px solid #dcd9d3; border-radius: 22px; padding: 26px; }
+.card .icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; margin-bottom: 14px; }
+.card h3 { margin: 0 0 6px; font-size: 21px; letter-spacing: -0.01em; }
+.card p { margin: 0; color: var(--muted); font-size: 16px; }
+
+.shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; align-items: start; }
+.shot { margin: 0; }
+.shot img { border-radius: 24px; }
+.shot figcaption { margin-top: 12px; font-size: 15px; color: var(--muted); }
+.shot figcaption b { color: var(--ink); display: block; font-size: 17px; }
+.orbs-row { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-bottom: 22px; }
+.orbs-row figure { background: var(--paper); border-radius: 24px; padding: 28px; margin: 0; border: 2px solid #dcd9d3; }
+.orbs-row img { max-width: 300px; margin: 0 auto; }
+
+.tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.tool { border-radius: 20px; padding: 22px; }
+.tool h3 { margin: 0 0 6px; font-size: 20px; }
+.tool p { margin: 0; font-size: 15px; }
+
+.dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.dl pre { white-space: pre-wrap; word-break: break-all; }
+.dl .card h3 { font-size: 22px; }
+pre { background: var(--ink); color: var(--paper); border-radius: 14px; padding: 14px 16px; font: 13.5px/1.6 var(--mono); overflow-x: auto; margin: 14px 0 0; }
+
+details { background: var(--paper); border: 2px solid #dcd9d3; border-radius: 18px; padding: 18px 22px; margin-bottom: 12px; }
+summary { cursor: pointer; font-weight: 700; font-size: 19px; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "+"; font-family: var(--mono); }
+details[open] summary::after { content: "−"; }
+details p { margin: 12px 0 0; color: var(--muted); }
+code { font-family: var(--mono); font-size: .88em; background: #e9e5df; border-radius: 6px; padding: 1px 6px; }
+
+.final { text-align: center; background: var(--claude); border-radius: 36px; padding: 64px 24px; }
+.final .cta { justify-content: center; }
+footer { padding: 40px 0 60px; color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+
+@media (max-width: 900px) {
+  .hero, .problem { grid-template-columns: 1fr; }
+  .problem { padding: 32px; }
+  .grid, .shots, .dl { grid-template-columns: 1fr 1fr; }
+  .tools { grid-template-columns: 1fr 1fr; }
+  nav .links { display: none; }
+}
+@media (max-width: 600px) {
+  .grid, .shots, .dl, .tools, .orbs-row { grid-template-columns: 1fr; }
+  section { padding: 48px 0; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav aria-label="Main">
+    <a class="brand" href="#"><img src="favicon.svg" alt="" width="30" height="30">AI Usage Overlay</a>
+    <div class="links mono">
+      <a href="#features">Features</a>
+      <a href="#screenshots">Screenshots</a>
+      <a href="#download">Download</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/dahalujwal1000/ai-usage-overlay">GitHub</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div>
+      <span class="eyebrow mono">Free &amp; open source · v0.3.1</span>
+      <h1>Never get surprised by a <em>usage limit</em> again.</h1>
+      <p class="lede">AI Usage Overlay is a tiny always-on-top desktop widget that shows your <strong>Claude Code</strong> and <strong>Codex</strong> usage limits: 5-hour and weekly quota, reset timers and token totals. You can approve agent tool requests from it too.</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/dahalujwal1000/ai-usage-overlay/releases/latest">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>
+          Download free
+        </a>
+        <a class="btn" href="https://github.com/dahalujwal1000/ai-usage-overlay">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+          Star on GitHub
+        </a>
+      </div>
+      <div class="chips mono">
+        <span class="chip" style="background:var(--claude)">Claude Code</span>
+        <span class="chip" style="background:var(--codex)">Codex</span>
+        <span class="chip" style="background:var(--open)">OpenCode</span>
+        <span class="chip" style="background:var(--agy)">Antigravity</span>
+      </div>
+      <p class="meta mono">Windows 10/11 · Linux · No account · No API key · No telemetry</p>
+    </div>
+    <div class="stage">
+      <img class="demo" src="screenshots/demo.gif" width="900" height="1240" alt="Animated demo: compact quota gauges expand into a panel with Claude Code and Codex usage, a low-quota warning, an approval request and a Done indicator">
+    </div>
+  </header>
+</div>
+
+<div class="wrap">
+  <div class="problem">
+    <div>
+      <h2>You were mid-refactor. Then the agent stopped.</h2>
+      <p>Claude Code and Codex limit usage in 5-hour and weekly windows. The numbers are buried in a <code style="background:#23252f;color:#fff">/status</code> command or a web dashboard, so you find out you're out only when you hit the wall.</p>
+      <p>AI Usage Overlay keeps your remaining quota in the corner of your screen, above every window and on every workspace, so you can pace your work and know exactly when it resets.</p>
+    </div>
+    <div class="term" aria-label="Example terminal message">
+      <span class="dim">$ claude</span><br>
+      <span class="dim">› refactor the payment module…</span><br>
+      <span class="dim">  ✻ Working… (34 files)</span><br><br>
+      <span class="warn">⚠ Usage limit reached.</span><br>
+      <span class="warn">  Your limit will reset at 8:10pm.</span><br><br>
+      <span class="dim"># with the overlay you'd have seen</span><br>
+      <span class="dim"># "RUNNING LOW · 19% LEFT · IN 46M"</span><br>
+      <span class="dim"># an hour ago.</span>
+    </div>
+  </div>
+</div>
+
+<section id="features">
+  <div class="wrap">
+    <h2>Everything you need, nothing you don't.</h2>
+    <p class="sub">A small window that stays out of your way until it matters.</p>
+    <div class="grid">
+      <div class="card"><div class="icon" style="background:var(--claude);font-family:var(--mono);font-weight:800">%</div><h3>Live quota at a glance</h3><p>Circular gauges show the 5-hour window and weekly quota left for every running agent.</p></div>
+      <div class="card"><div class="icon" style="background:var(--codex)">⏱</div><h3>Reset countdowns</h3><p>See exactly when each window resets: <span class="mono" style="font-size:13px">RESETS 20:10 · IN 2H 13M</span>.</p></div>
+      <div class="card"><div class="icon" style="background:var(--ink);color:var(--claude)">!</div><h3>Low-quota warnings</h3><p>Cards switch to high contrast at RUNNING LOW, CRITICAL and LIMIT HIT. Reminders fire at 20% and 5%.</p></div>
+      <div class="card"><div class="icon" style="background:var(--open)">✓</div><h3>Approve from the overlay</h3><p>Claude Code, Codex and OpenCode permission requests appear with Approve once and Decline buttons.</p></div>
+      <div class="card"><div class="icon" style="background:#b8f5cc">●</div><h3>“Done” indicator</h3><p>The gauge turns green when an agent finishes its turn, so you can work in another window while it runs.</p></div>
+      <div class="card"><div class="icon" style="background:var(--agy)">🔒</div><h3>100% local</h3><p>Reads local session files and talks to your agents over loopback only. No account, no API key, no telemetry.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="screenshots">
+  <div class="wrap">
+    <h2>See it in action.</h2>
+    <p class="sub">Compact when you're focused. Full detail when you click it.</p>
+    <div class="orbs-row">
+      <figure><img src="screenshots/orbs-compact.png" width="366" height="174" alt="Compact Claude and Codex gauges showing 38% and 81% of the 5-hour window used"><figcaption class="mono" style="text-align:center;margin-top:14px;font-size:12px">Compact mode · floats above all windows</figcaption></figure>
+      <figure><img src="screenshots/orbs-done.png" width="366" height="174" alt="Claude gauge turned green showing Done"><figcaption class="mono" style="text-align:center;margin-top:14px;font-size:12px">Turns green when the agent is done</figcaption></figure>
+    </div>
+    <div class="shots">
+      <figure class="shot"><img src="screenshots/panel-claude.png" width="834" height="1076" alt="Claude Code panel with 62% of the 5-hour window and 39% of the weekly quota left"><figcaption><b>Claude Code quota</b>5-hour and weekly windows with reset countdowns.</figcaption></figure>
+      <figure class="shot"><img src="screenshots/panel-codex-low.png" width="834" height="1172" alt="Codex panel with a running low warning at 19% left"><figcaption><b>Codex rate limit warning</b>High-contrast card when a window drops below 25%.</figcaption></figure>
+      <figure class="shot"><img src="screenshots/approval.png" width="834" height="1546" alt="Approval request for a Bash command with Approve once and Decline buttons"><figcaption><b>Approve tool requests</b>Review the command and decide without leaving your editor.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Works with the agents you use.</h2>
+    <p class="sub">Detects running tools automatically. Optional hooks add approvals and live quota.</p>
+    <div class="tools">
+      <div class="tool" style="background:var(--claude)"><h3>Claude Code</h3><p>Session tokens incl. cache, 5-hour and weekly quota through the status line, and permission requests.</p></div>
+      <div class="tool" style="background:var(--codex)"><h3>Codex</h3><p>Session tokens plus account rate limits and reset times from the local app server, and permission requests.</p></div>
+      <div class="tool" style="background:var(--open)"><h3>OpenCode</h3><p>Session tokens and recorded cost from its local database, and permissions through a user plugin.</p></div>
+      <div class="tool" style="background:var(--agy)"><h3>Antigravity</h3><p>Completed turns, context usage and permissions through the ACP bridge.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="download">
+  <div class="wrap">
+    <h2>Download. It's free.</h2>
+    <p class="sub">MIT licensed. Checksums are published in <code>SHA256SUMS</code> on every release.</p>
+    <div class="dl">
+      <div class="card">
+        <h3>Windows 10 / 11</h3>
+        <p>Portable ZIP with its own runtime. No admin rights needed. Extract and double-click <b>AI Usage Overlay.cmd</b>.</p>
+        <p style="margin-top:16px"><a class="btn primary" href="https://github.com/dahalujwal1000/ai-usage-overlay/releases/latest">Download ZIP</a></p>
+      </div>
+      <div class="card">
+        <h3>Fedora (RPM)</h3>
+        <p>Download the RPM from the latest release, then install it:</p>
+        <pre>sudo dnf install ./ai-usage-overlay-0.3.1-1.x86_64.rpm</pre>
+        <p style="margin-top:16px"><a class="btn" href="https://github.com/dahalujwal1000/ai-usage-overlay/releases/latest">Download RPM</a></p>
+      </div>
+      <div class="card">
+        <h3>Any Linux</h3>
+        <p>Needs Python, GTK 3 and X11 or XWayland.</p>
+        <pre>git clone https://github.com/dahalujwal1000/ai-usage-overlay
+cd ai-usage-overlay
+/usr/bin/python3 install.py</pre>
+      </div>
+    </div>
+    <p class="sub" style="margin-top:28px">Then connect your tools: <code>python3 provider_hooks.py install claude</code> for the Claude Code quota feed, and see the <a href="https://github.com/dahalujwal1000/ai-usage-overlay#-connect-your-tools">setup guide</a> for approvals.</p>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <h2>FAQ</h2>
+    <details><summary>How do I see my Claude Code usage limit?</summary><p>Install AI Usage Overlay and run <code>python3 provider_hooks.py install claude</code>, then restart Claude Code. Its status line feeds your 5-hour and weekly quota and reset times into the widget.</p></details>
+    <details><summary>How do I track my Codex rate limit?</summary><p>Nothing to set up. The overlay reads Codex session usage and account rate limits from your local Codex session files and app server automatically.</p></details>
+    <details><summary>Does it send my data anywhere?</summary><p>No. Everything is read from local files and local processes. Approval requests travel over an authenticated loopback socket on your own machine. There is no account, no API key and no telemetry.</p></details>
+    <details><summary>Do I need an API key?</summary><p>No. It works with your existing Claude Code and Codex logins by reading what those tools already record locally.</p></details>
+    <details><summary>What happens if the overlay is closed when an agent asks for approval?</summary><p>The agent falls back to its normal in-terminal prompt. The overlay never blocks your workflow.</p></details>
+    <details><summary>Does it work on Wayland or macOS?</summary><p>On Linux it runs through XWayland and has been tested on Fedora GNOME. macOS isn't supported yet. Contributions are welcome on GitHub.</p></details>
+  </div>
+</section>
+
+<div class="wrap">
+  <div class="final">
+    <h2>Know your limits before you hit them.</h2>
+    <p class="sub" style="margin:0 auto 28px">Free, open source and private by design.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/dahalujwal1000/ai-usage-overlay/releases/latest">Download free</a>
+      <a class="btn" href="https://github.com/dahalujwal1000/ai-usage-overlay">★ Star on GitHub</a>
+    </div>
+  </div>
+  <footer>
+    <span>AI Usage Overlay · <a href="https://github.com/dahalujwal1000/ai-usage-overlay/blob/main/LICENSE">MIT License</a> · Fonts: Space Grotesk &amp; JetBrains Mono (SIL OFL)</span>
+    <span>Not affiliated with Anthropic, OpenAI, OpenCode or Google.</span>
+  </footer>
+</div>
+</body>
+</html>

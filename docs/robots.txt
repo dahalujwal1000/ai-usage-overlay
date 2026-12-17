@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://dahalujwal1000.github.io/ai-usage-overlay/sitemap.xml
