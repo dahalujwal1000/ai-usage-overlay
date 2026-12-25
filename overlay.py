@@ -40,6 +40,7 @@ class Overlay(Gtk.Application):
         self.expanded = False
         self.opened_manually = False
         self.manual_position = None
+        self.placed_size = None
         self.drag_start = None
         self.last_pending = set()
         self.sync_time = None
@@ -103,6 +104,11 @@ class Overlay(Gtk.Application):
     def track_move(self, window, event):
         if self.user_placed:
             self.manual_position = tuple(window.get_position())
+        # The new size arrives after render(). Place again or the panel can sit off screen.
+        size = (event.width, event.height)
+        if size != self.placed_size:
+            self.placed_size = size
+            GLib.idle_add(self.place)
         return False
 
     def place(self):

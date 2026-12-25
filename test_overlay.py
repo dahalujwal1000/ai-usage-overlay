@@ -60,3 +60,22 @@ class ExpansionTests(unittest.TestCase):
             pending.return_value = []
             panel.tick()
             self.assertFalse(panel.expanded)
+
+
+class PlacementTests(unittest.TestCase):
+    def test_panel_is_placed_again_once_its_new_size_arrives(self):
+        panel = overlay.Overlay()
+        panel.window = Mock()
+        monitor = panel.window.get_display.return_value.get_primary_monitor.return_value
+        monitor.get_workarea.return_value = Mock(x=0, y=0, width=1280, height=900)
+        panel.user_placed = False
+        with patch.object(overlay.GLib, "idle_add", side_effect=lambda callback: callback()):
+            panel.window.get_size.return_value = (88, 88)
+            panel.track_move(panel.window, Mock(width=88, height=88))
+            panel.window.move.assert_called_with(1172, 20)
+            panel.window.get_size.return_value = (420, 667)
+            panel.track_move(panel.window, Mock(width=420, height=667))
+            panel.window.move.assert_called_with(840, 20)
+            moves = panel.window.move.call_count
+            panel.track_move(panel.window, Mock(width=420, height=667))
+            self.assertEqual(panel.window.move.call_count, moves)
