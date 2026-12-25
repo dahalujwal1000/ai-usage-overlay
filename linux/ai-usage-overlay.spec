@@ -1,6 +1,6 @@
 %global debug_package %{nil}
 Name: ai-usage-overlay
-Version: 0.3.1
+Version: 0.3.2
 Release: 1
 Summary: Floating desktop usage and approval panel for coding assistants
 License: MIT AND OFL-1.1

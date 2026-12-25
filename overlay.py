@@ -23,6 +23,7 @@ def configure_display():
 configure_display()
 import cairo
 import cards
+import connections
 import orbs
 import gi
 
@@ -46,6 +47,7 @@ class Overlay(Gtk.Application):
         self.state = {}
         self.approvals = []
         self.approval_error = None
+        self.connection_notes = {}
 
     def do_activate(self):
         register_fonts()
@@ -234,6 +236,45 @@ class Overlay(Gtk.Application):
         self.refresh()
         self.render()
 
+    def connect_approvals(self, _button, name):
+        try:
+            connections.connect(name)
+            self.connection_notes[name] = connections.NEXT_STEP[name]
+        except (OSError, ValueError, AttributeError, TypeError) as error:
+            print(f"Could not connect {name} approvals: {error}", file=sys.stderr)
+            self.connection_notes[name] = f"Could not update ~/{connections.SETTINGS[name]}. Check that it is valid JSON and writable."
+        self.render()
+
+    def connection_card(self, name, missing, note):
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        card.get_style_context().add_class("card")
+        if missing:
+            card.pack_start(self.label(f"{name} approvals are not connected", "notice"), False, False, 0)
+            note = note or "Permission requests cannot open this panel yet."
+        card.pack_start(self.label(note, "muted"), False, False, 0)
+        if missing:
+            button = Gtk.Button(label="Connect approvals")
+            button.set_tooltip_text(f"Adds a permission hook to ~/{connections.SETTINGS[name]}")
+            button.get_style_context().add_class("approve")
+            button.connect("clicked", self.connect_approvals, name)
+            card.pack_start(button, False, False, 0)
+        return card
+
+    def update_connections(self, names):
+        """Rebuild only on change, so a usage update cannot interrupt a click."""
+        state = [(name, connections.approvals_missing(name), self.connection_notes.get(name)) for name in names]
+        state = [entry for entry in state if entry[1] or entry[2]]
+        if state == self.connection_state:
+            return
+        self.connection_state = state
+        for child in self.connection_box.get_children():
+            child.destroy()
+        for entry in state:
+            self.connection_box.pack_start(self.connection_card(*entry), False, False, 0)
+        self.connection_box.set_no_show_all(not state)
+        self.connection_box.set_visible(bool(state))
+        self.connection_box.show_all()
+
     def tick(self):
         if self.drag_start:
             return True
@@ -391,6 +432,9 @@ class Overlay(Gtk.Application):
                 actions.pack_start(button, True, True, 0)
             card.pack_start(actions, False, False, 0)
             content_box.pack_start(card, False, False, 0)
+        self.connection_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        self.connection_state = None
+        content_box.pack_start(self.connection_box, False, False, 0)
         self.summary = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         content_box.pack_start(self.summary, False, False, 0)
         self.footer = self.label("", "live-count")
@@ -401,6 +445,7 @@ class Overlay(Gtk.Application):
         for child in self.summary.get_children():
             child.destroy()
         active = [item for item in self.state.get("providers", []) if item.get("running")]
+        self.update_connections([item["name"] for item in active])
         stamp = self.sync_time
         self.clock.set_text(time.strftime("%a %d %b · %H:%M", time.localtime(stamp)).upper()
                             if stamp else "WAITING FOR SYNC")

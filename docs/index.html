@@ -35,7 +35,7 @@
   "description": "Floating always-on-top widget that shows Claude Code, Codex, OpenCode and Antigravity usage limits, quota windows, reset timers and token totals, and lets you approve agent tool requests.",
   "url": "https://ujwal-dahal.com.np/ai-usage-overlay/",
   "downloadUrl": "https://github.com/dahalujwal1000/ai-usage-overlay/releases/latest",
-  "softwareVersion": "0.3.1",
+  "softwareVersion": "0.3.2",
   "license": "https://opensource.org/licenses/MIT",
   "image": "https://ujwal-dahal.com.np/ai-usage-overlay/og.png",
   "screenshot": "https://ujwal-dahal.com.np/ai-usage-overlay/screenshots/hero.png",
@@ -181,7 +181,7 @@ footer { padding: 40px 0 60px; color: var(--muted); font-size: 14px; display: fl
 
   <header class="hero">
     <div>
-      <span class="eyebrow mono">Free &amp; open source · v0.3.1</span>
+      <span class="eyebrow mono">Free &amp; open source · v0.3.2</span>
       <h1>Never get surprised by a <em>usage limit</em> again.</h1>
       <p class="lede">AI Usage Overlay is a tiny always-on-top desktop widget that shows your <strong>Claude Code</strong> and <strong>Codex</strong> usage limits: 5-hour and weekly quota, reset timers and token totals. You can approve agent tool requests from it too.</p>
       <div class="cta">
@@ -285,7 +285,7 @@ footer { padding: 40px 0 60px; color: var(--muted); font-size: 14px; display: fl
       <div class="card">
         <h3>Fedora (RPM)</h3>
         <p>Download the RPM from the latest release, then install it:</p>
-        <pre>sudo dnf install ./ai-usage-overlay-0.3.1-1.x86_64.rpm</pre>
+        <pre>sudo dnf install ./ai-usage-overlay-0.3.2-1.x86_64.rpm</pre>
         <p style="margin-top:16px"><a class="btn" href="https://github.com/dahalujwal1000/ai-usage-overlay/releases/latest">Download RPM</a></p>
       </div>
       <div class="card">
@@ -296,7 +296,7 @@ cd ai-usage-overlay
 /usr/bin/python3 install.py</pre>
       </div>
     </div>
-    <p class="sub" style="margin-top:28px">Then connect your tools: <code>python3 provider_hooks.py install claude</code> for the Claude Code quota feed, and see the <a href="https://github.com/dahalujwal1000/ai-usage-overlay#-connect-your-tools">setup guide</a> for approvals.</p>
+    <p class="sub" style="margin-top:28px">Then open the panel and click <b>Connect approvals</b>, or connect your tools from the app folder (<code>/usr/libexec/ai-usage-overlay</code> for the RPM). For Claude Code, run <code>python3 claude_hook.py install</code> for approvals and <code>python3 provider_hooks.py install claude</code> for quota, then restart it. See the <a href="https://github.com/dahalujwal1000/ai-usage-overlay#-connect-your-tools">setup guide</a> for the other tools.</p>
   </div>
 </section>
 

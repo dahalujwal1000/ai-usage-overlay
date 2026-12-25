@@ -82,9 +82,9 @@ The quota is buried in a `/status` command, a web dashboard or a status line you
 
 | Platform | Download | Then |
 |---|---|---|
-| **Windows 10/11 x64** | [`AI-Usage-Overlay-Windows-x64-0.3.1.zip`](https://github.com/dahalujwal1000/ai-usage-overlay/releases/latest) | Extract, double-click **AI Usage Overlay.cmd** |
-| **Fedora x86_64** | [`ai-usage-overlay-0.3.1-1.x86_64.rpm`](https://github.com/dahalujwal1000/ai-usage-overlay/releases/latest) | `sudo dnf install ./ai-usage-overlay-0.3.1-1.x86_64.rpm` |
-| **Any Linux x64** | [`AI-Usage-Overlay-Linux-x64-0.3.1.tar.gz`](https://github.com/dahalujwal1000/ai-usage-overlay/releases/latest) | Extract, run `/usr/bin/python3 install.py` |
+| **Windows 10/11 x64** | [`AI-Usage-Overlay-Windows-x64-0.3.2.zip`](https://github.com/dahalujwal1000/ai-usage-overlay/releases/latest) | Extract, double-click **AI Usage Overlay.cmd** |
+| **Fedora x86_64** | [`ai-usage-overlay-0.3.2-1.x86_64.rpm`](https://github.com/dahalujwal1000/ai-usage-overlay/releases/latest) | `sudo dnf install ./ai-usage-overlay-0.3.2-1.x86_64.rpm` |
+| **Any Linux x64** | [`AI-Usage-Overlay-Linux-x64-0.3.2.tar.gz`](https://github.com/dahalujwal1000/ai-usage-overlay/releases/latest) | Extract, run `/usr/bin/python3 install.py` |
 
 Then [connect your tools](#-connect-your-tools) to enable approvals and the Claude Code quota feed. Checksums are in `SHA256SUMS` on each release.
 
@@ -126,7 +126,7 @@ Windows stores runtime data in `%LOCALAPPDATA%\ai-usage-overlay`. Approval conne
 Download the RPM from [Releases](https://github.com/dahalujwal1000/ai-usage-overlay/releases). In the download folder run:
 
 ```sh
-sudo dnf install ./ai-usage-overlay-0.3.1-1.x86_64.rpm
+sudo dnf install ./ai-usage-overlay-0.3.2-1.x86_64.rpm
 ```
 
 Launch **AI Usage Overlay** from the applications menu. For optional login startup and provider setup, run the commands below from `/usr/libexec/ai-usage-overlay` as your regular user. The RPM already includes the desktop launcher. Linux stores temporary state under the user runtime directory.
@@ -172,7 +172,7 @@ The launcher runs a background watcher. It checks every two seconds for Claude C
 
 ## 🔌 Connect your tools
 
-Process detection works when the app starts. Enable the integrations you use from the same folder:
+Process detection works when the app starts. **The panel opens on permission requests only after a hook is added to each tool.** If a running Claude Code or Codex is not connected, click its icon and choose **Connect approvals**, then restart the tool. You can also enable the integrations from the app folder (`/usr/libexec/ai-usage-overlay` for the RPM):
 
 - **Claude Code:** Run `python3 claude_hook.py install` for approvals and `python3 provider_hooks.py install claude` for the quota status line. Restart Claude Code. If you already have a custom status line, the installer reports that manual integration is needed.
 - **Codex:** Session usage and supported rate limits are read automatically. For approvals run `python3 provider_hooks.py install codex`, then review the new hook in Codex with `/hooks`.

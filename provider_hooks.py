@@ -22,13 +22,18 @@ def save(path, value):
     os.replace(temp.name, path)
 
 
+def hook_command(provider):
+    arguments = [sys.executable, str(SCRIPT), provider]
+    return subprocess.list2cmdline(arguments) if os.name == "nt" else shlex.join(arguments)
+
+
 def install(provider):
     if provider == "codex":
         path = Path.home() / ".codex/hooks.json"
     else:
         path = Path.home() / ".claude/settings.json"
     settings = json.loads(path.read_text()) if path.exists() else {}
-    command = subprocess.list2cmdline([sys.executable, str(SCRIPT), provider]) if os.name == "nt" else shlex.join([sys.executable, str(SCRIPT), provider])
+    command = hook_command(provider)
     if provider == "codex":
         entries = settings.setdefault("hooks", {}).setdefault("PermissionRequest", [])
         entry = {"hooks": [{"type": "command", "command": command, "timeout": 120}]}
