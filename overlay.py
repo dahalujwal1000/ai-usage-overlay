@@ -404,6 +404,8 @@ class Overlay(Gtk.Application):
         for approval in self.approvals:
             if not isinstance(approval, dict) or not approval.get("id"):
                 continue
+            # A request proves the hook works, so the setup note is done.
+            self.connection_notes.pop(str(approval.get("provider")), None)
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
             card.get_style_context().add_class("card")
             card.pack_start(self.label(f"{approval.get('provider', 'Assistant')} requests approval", "notice"), False, False, 0)
