@@ -143,7 +143,7 @@ Download and extract a release archive into a permanent folder, or clone this re
 On Fedora, install the runtime dependencies:
 
 ```sh
-sudo dnf install python3-gobject python3-cairo gtk3 fontconfig xorg-x11-server-Xwayland
+sudo dnf install python3-gobject python3-cairo gtk3 gobject-introspection fontconfig xorg-x11-server-Xwayland
 ```
 
 On Debian or Ubuntu, the corresponding packages are:

@@ -8,7 +8,7 @@ URL: https://github.com/dahalujwal1000/ai-usage-overlay
 Source0: AI-Usage-Overlay-Linux-x64-%{version}.tar.gz
 ExclusiveArch: x86_64
 Requires: python3 >= 3.10
-Requires: python3-gobject, python3-cairo, gtk3, fontconfig, xorg-x11-server-Xwayland
+Requires: python3-gobject, python3-cairo, gtk3, gobject-introspection, fontconfig, xorg-x11-server-Xwayland
 
 %description
 Monitor coding assistant quotas, completed turns and permission requests.
